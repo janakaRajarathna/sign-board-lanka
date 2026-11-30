@@ -4,9 +4,12 @@ const healthController = require('../controllers/healthController');
 const authController = require('../controllers/authController');
 const dashboardController = require('../controllers/dashboardController');
 const projectController = require('../controllers/projectController');
+const siteVisitController = require('../controllers/siteVisitController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
+const { routeCsrfProtection } = require('../middleware/csrfProtection');
+const { handleSiteVisitPhotoUpload } = require('../middleware/siteVisitUpload');
 
 const router = express.Router();
 
@@ -25,6 +28,14 @@ router.get(
   requireAuth,
   requireRole('OWNER', 'PROJECT_MANAGER'),
   projectController.getProjects
+);
+
+// Site Visits – standalone listing (OWNER: all projects; PROJECT_MANAGER: active assigned only via service scoping)
+router.get(
+  '/site-visits',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  siteVisitController.getSiteVisitsPage
 );
 
 // New project registration form & supporting OWNER-only endpoints (registered BEFORE /projects/:projectId)
@@ -72,6 +83,85 @@ router.get(
   requireRole('OWNER', 'PROJECT_MANAGER'),
   requireProjectAccess(),
   projectController.getProjectDetails
+);
+
+// Site Visits (OWNER: all projects; PROJECT_MANAGER: active assigned projects only)
+router.get(
+  '/projects/:projectId/site-visits',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.listSiteVisits
+);
+
+router.post(
+  '/projects/:projectId/site-visits',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  handleSiteVisitPhotoUpload,
+  routeCsrfProtection,
+  siteVisitController.postCreateSiteVisit
+);
+
+router.get(
+  '/projects/:projectId/site-visits/:visitId',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.getSiteVisitDetails
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/edit',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  handleSiteVisitPhotoUpload,
+  routeCsrfProtection,
+  siteVisitController.postEditSiteVisit
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/complete',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.postCompleteSiteVisit
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/cancel',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.postCancelSiteVisit
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/photos',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  handleSiteVisitPhotoUpload,
+  routeCsrfProtection,
+  siteVisitController.postUploadSiteVisitPhotos
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/photos/:photoId/remove',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.postRemoveSiteVisitPhoto
+);
+
+router.get(
+  '/projects/:projectId/site-visits/:visitId/photos/:photoId',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.getSiteVisitPhoto
 );
 
 module.exports = router;

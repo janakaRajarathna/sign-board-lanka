@@ -5,6 +5,7 @@
   var currentPath = typeof activePath === 'string' ? activePath : '';
   var dashActive = currentPath === 'dashboard';
   var projectsActive = currentPath === 'projects' || currentPath === 'projects-detail';
+  var siteVisitsActive = currentPath === 'site-visits';
 %>
 <body class="bg-surface font-body-md text-on-surface antialiased">
 <!-- Mobile Backdrop -->
@@ -42,6 +43,12 @@
            <% if (projectsActive) { %>aria-current="page"<% } %>>
           <span class="material-symbols-outlined text-[18px]">assignment</span>
           <span class="font-body-md text-body-md"><%= isOwner ? 'Projects' : 'My Projects' %></span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= siteVisitsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/site-visits"
+           <% if (siteVisitsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">location_on</span>
+          <span class="font-body-md text-body-md">Site Visits</span>
         </a>
       </nav>
     </div>

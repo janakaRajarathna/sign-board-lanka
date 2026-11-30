@@ -15,8 +15,18 @@ require.cache[databaseConfigPath] = {
   },
 };
 
-// ── Mock projectService before requiring controller ────────────────────────
+// ── Mock projectService & siteVisitService before requiring controller ──────
 const projectServicePath = path.resolve(__dirname, '../../src/services/projectService.js');
+const siteVisitServicePath = path.resolve(__dirname, '../../src/services/siteVisitService.js');
+
+require.cache[siteVisitServicePath] = {
+  id: siteVisitServicePath,
+  filename: siteVisitServicePath,
+  loaded: true,
+  exports: {
+    listProjectSiteVisits: async () => [],
+  },
+};
 
 let mockListProjects = async () => ({
   projects: [],

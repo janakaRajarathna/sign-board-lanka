@@ -1,6 +1,7 @@
 'use strict';
 
 const projectService = require('../services/projectService');
+const siteVisitService = require('../services/siteVisitService');
 const projectValidator = require('../validators/projectValidator');
 const { generateToken } = require('../middleware/csrfProtection');
 
@@ -71,7 +72,10 @@ async function getProjectDetails(req, res, next) {
 
     const csrfToken = generateToken(req);
 
-    const p = await projectService.getProjectDetails(projectId);
+    const [p, siteVisits] = await Promise.all([
+      projectService.getProjectDetails(projectId),
+      siteVisitService.listProjectSiteVisits(projectId),
+    ]);
     if (!p) {
       const err = new Error('Project not found');
       err.statusCode = 404;
@@ -82,6 +86,7 @@ async function getProjectDetails(req, res, next) {
       user,
       csrfToken,
       p,
+      siteVisits,
     });
   } catch (err) {
     return next(err);

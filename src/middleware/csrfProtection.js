@@ -72,6 +72,18 @@ function generateToken(req, forceNew) {
   return token;
 }
 
+const MULTIPART_DEFER_PATTERN = /^\/projects\/\d+\/site-visits(?:\/\d+\/(?:edit|photos))?$/;
+
+function shouldDeferMultipartCsrf(req) {
+  if (!req || typeof req.is !== 'function' || !req.is('multipart/form-data')) {
+    return false;
+  }
+  if (req.get('X-CSRF-Token') !== undefined) {
+    return false;
+  }
+  return MULTIPART_DEFER_PATTERN.test(req.path || '');
+}
+
 function csrfProtection(req, res, next) {
   if (!req.session) {
     rejectForbidden(req, res);
@@ -80,6 +92,33 @@ function csrfProtection(req, res, next) {
 
   if (SAFE_METHODS.has(req.method)) {
     res.locals.csrfToken = generateToken(req);
+    next();
+    return;
+  }
+
+  if (shouldDeferMultipartCsrf(req)) {
+    next();
+    return;
+  }
+
+  const sessionToken = req.session.csrfToken;
+  const submittedToken = readSubmittedToken(req);
+
+  if (!isValidToken(sessionToken) || !isValidToken(submittedToken) || !tokensMatch(sessionToken, submittedToken)) {
+    rejectForbidden(req, res);
+    return;
+  }
+
+  next();
+}
+
+function routeCsrfProtection(req, res, next) {
+  if (!req.session) {
+    rejectForbidden(req, res);
+    return;
+  }
+
+  if (SAFE_METHODS.has(req.method)) {
     next();
     return;
   }
@@ -98,4 +137,5 @@ function csrfProtection(req, res, next) {
 module.exports = {
   generateToken,
   csrfProtection,
+  routeCsrfProtection,
 };

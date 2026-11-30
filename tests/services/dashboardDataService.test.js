@@ -352,6 +352,7 @@ describe('dashboardDataService.getOwnerDashboardData - Isolated Unit Tests', () 
 describe('dashboardDataService.getPmDashboardData - Isolated Unit Tests', () => {
   beforeEach(() => {
     mockQuery = null;
+    dashboardDataService.resetSiteVisitSchemaCache();
   });
 
   it('1. Correct PM KPI mapping', async () => {
@@ -427,7 +428,9 @@ describe('dashboardDataService.getPmDashboardData - Isolated Unit Tests', () => 
   it('3. Parameterized PM identity handling passes parsed numeric ID', async () => {
     const capturedParams = [];
     mockQuery = async (sql, params) => {
-      capturedParams.push(params);
+      if (!sql.includes('information_schema.columns')) {
+        capturedParams.push(params);
+      }
       return { rows: [] };
     };
 
@@ -442,7 +445,9 @@ describe('dashboardDataService.getPmDashboardData - Isolated Unit Tests', () => 
   it('4. Active assignment filtering ensures ended_at IS NULL is enforced', async () => {
     const executedQueries = [];
     mockQuery = async (sql) => {
-      executedQueries.push(sql);
+      if (!sql.includes('information_schema.columns')) {
+        executedQueries.push(sql);
+      }
       return { rows: [] };
     };
 
@@ -476,11 +481,18 @@ describe('dashboardDataService.getPmDashboardData - Isolated Unit Tests', () => 
     assert.match(capturedProjectsSql, /LIMIT 1/);
   });
 
-  it('6. Correct pending site visit detection checks Stage 2 without site_visits', async () => {
+  it('6a. Pre-migration schema compatibility omits visit_status when column is absent', async () => {
     let capturedKpiSql = '';
+    let capturedActionItemsSql = '';
     mockQuery = async (sql) => {
+      if (sql.includes('information_schema.columns')) {
+        return { rows: [{ has_column: false }] };
+      }
       if (sql.includes('my_active_projects_count')) {
         capturedKpiSql = sql;
+      }
+      if (sql.includes("'SITE_VISIT' AS type")) {
+        capturedActionItemsSql = sql;
       }
       return { rows: [] };
     };
@@ -489,6 +501,62 @@ describe('dashboardDataService.getPmDashboardData - Isolated Unit Tests', () => 
 
     assert.match(capturedKpiSql, /stage_order = 2/);
     assert.match(capturedKpiSql, /NOT EXISTS\s*\(\s*SELECT 1 FROM site_visits/);
+    assert.doesNotMatch(capturedKpiSql, /visit_status/);
+
+    assert.match(capturedActionItemsSql, /a\.stage_order = 2/);
+    assert.match(capturedActionItemsSql, /NOT EXISTS\s*\(\s*SELECT 1 FROM site_visits/);
+    assert.doesNotMatch(capturedActionItemsSql, /visit_status/);
+  });
+
+  it('6b. Post-migration schema compatibility requires COMPLETED visit_status when column exists', async () => {
+    let capturedKpiSql = '';
+    let capturedActionItemsSql = '';
+    mockQuery = async (sql) => {
+      if (sql.includes('information_schema.columns')) {
+        return { rows: [{ has_column: true }] };
+      }
+      if (sql.includes('my_active_projects_count')) {
+        capturedKpiSql = sql;
+      }
+      if (sql.includes("'SITE_VISIT' AS type")) {
+        capturedActionItemsSql = sql;
+      }
+      return { rows: [] };
+    };
+
+    await dashboardDataService.getPmDashboardData(7);
+
+    assert.match(capturedKpiSql, /stage_order = 2/);
+    assert.match(capturedKpiSql, /NOT EXISTS\s*\(\s*SELECT 1 FROM site_visits/);
+    assert.match(capturedKpiSql, /sv\.visit_status = 'COMPLETED'/);
+
+    assert.match(capturedActionItemsSql, /a\.stage_order = 2/);
+    assert.match(capturedActionItemsSql, /NOT EXISTS\s*\(\s*SELECT 1 FROM site_visits/);
+    assert.match(capturedActionItemsSql, /sv\.visit_status = 'COMPLETED'/);
+  });
+
+  it('6c. Schema cache re-checks when false and caches once visit_status exists', async () => {
+    let schemaChecks = 0;
+    let columnExists = false;
+    mockQuery = async (sql) => {
+      if (sql.includes('information_schema.columns')) {
+        schemaChecks += 1;
+        return { rows: [{ has_column: columnExists }] };
+      }
+      return { rows: [] };
+    };
+
+    await dashboardDataService.getPmDashboardData(7);
+    assert.strictEqual(schemaChecks, 1);
+
+    // Still false -> re-checks on next call; now migration is applied
+    columnExists = true;
+    await dashboardDataService.getPmDashboardData(7);
+    assert.strictEqual(schemaChecks, 2);
+
+    // Once true, subsequent calls use cached true without re-querying information_schema
+    await dashboardDataService.getPmDashboardData(7);
+    assert.strictEqual(schemaChecks, 2);
   });
 
   it('7. Correct client-approved design detection checks Stage 3 without approved design', async () => {

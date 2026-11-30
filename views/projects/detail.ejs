@@ -2,6 +2,33 @@
   var stage = p.stage || {};
   var customer = p.customer || {};
   var history = Array.isArray(p.history) ? p.history : [];
+  var visits = typeof siteVisits !== 'undefined' && Array.isArray(siteVisits) ? siteVisits : [];
+
+  function visitStatusBadge(status) {
+    if (status === 'SCHEDULED') return 'bg-primary-container text-on-primary-container';
+    if (status === 'COMPLETED') return 'bg-secondary-container text-on-secondary-container';
+    if (status === 'CANCELLED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container text-on-surface-variant';
+  }
+
+  function fmtColomboDate(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo', day: '2-digit', month: 'short', year: 'numeric' });
+    } catch(e) { return String(val); }
+  }
+
+  function fmtColomboDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo', day: '2-digit', month: 'short', year: 'numeric' }) + ' ' +
+             dt.toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', minute: '2-digit' });
+    } catch(e) { return String(val); }
+  }
 
   function statusBadge(status) {
     if (status === 'ACTIVE') return 'bg-primary-container text-on-primary-container';
@@ -180,6 +207,211 @@
 
   </div>
 
+  <!-- SITE VISITS SECTION -->
+  <div id="site-visits" class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm border-b border-outline-variant/30 pb-space-sm">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-[20px] text-primary">location_on</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">
+          Site Visits
+          <span class="ml-2 font-label-sm text-label-sm text-outline font-normal">(<%= visits.length %> visit<%= visits.length !== 1 ? 's' : '' %>)</span>
+        </h2>
+      </div>
+      <% if (p.projectStatus === 'ACTIVE') { %>
+      <button
+        type="button"
+        id="btn-new-site-visit"
+        class="inline-flex items-center gap-1.5 px-3 py-2 bg-primary-container hover:bg-secondary-container text-on-primary-container transition-colors font-label-md text-label-md cursor-pointer"
+      >
+        <span class="material-symbols-outlined text-[18px]">add_location_alt</span>
+        <span>Schedule Site Visit</span>
+      </button>
+      <% } %>
+    </div>
+
+    <% if (typeof siteVisitError !== 'undefined' && siteVisitError) { %>
+    <div class="flex items-start gap-space-sm bg-error-container border border-error/30 px-space-md py-space-sm" role="alert">
+      <span class="material-symbols-outlined text-[20px] text-error shrink-0 mt-0.5">error</span>
+      <span class="font-body-md text-body-md text-on-error-container"><%= siteVisitError %></span>
+    </div>
+    <% } %>
+
+    <% if (visits.length === 0) { %>
+    <div class="flex flex-col items-center py-8 text-on-surface-variant gap-2">
+      <span class="material-symbols-outlined text-[36px] text-outline">pin_drop</span>
+      <p class="font-body-sm text-body-sm">No site visits recorded for this project yet.</p>
+    </div>
+    <% } else { %>
+    <div class="space-y-space-md">
+      <% visits.forEach(function(v) {
+           var isCancelled = v.visitStatus === 'CANCELLED';
+           var canMutate = p.projectStatus === 'ACTIVE' && !isCancelled;
+           var vPhotos = Array.isArray(v.photos) ? v.photos : [];
+           var vHistory = Array.isArray(v.history) ? v.history : [];
+      %>
+      <article id="site-visit-<%= v.visitId %>" class="border border-outline-variant/40 bg-surface p-space-md space-y-space-sm">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-space-sm border-b border-outline-variant/20 pb-space-sm">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-code-tabular text-label-sm text-on-surface-variant bg-surface-container-high px-2 py-0.5">SV-<%= v.visitId %></span>
+              <span class="inline-flex items-center px-2 py-0.5 font-label-sm text-label-sm <%= visitStatusBadge(v.visitStatus) %>"><%= v.visitStatus %></span>
+              <span class="font-code-tabular text-label-sm text-on-surface font-semibold"><%= fmtColomboDate(v.visitDate) %></span>
+              <% if (v.timeSlot) { %>
+              <span class="font-body-sm text-body-sm text-on-surface-variant">• <%= v.timeSlot %></span>
+              <% } %>
+            </div>
+            <div class="font-body-md text-body-md text-on-surface">
+              <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mr-1">Site Address:</span>
+              <%= v.siteAddress %>
+            </div>
+            <div class="font-label-sm text-label-sm text-outline">
+              Logged by <%= v.visitedByName || v.createdByName || '—' %>
+              <% if (v.updatedAt) { %> • Updated <%= fmtColomboDateTime(v.updatedAt) %><% if (v.updatedByName) { %> by <%= v.updatedByName %><% } %><% } %>
+            </div>
+          </div>
+
+          <% if (canMutate) { %>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <% if (v.visitStatus === 'SCHEDULED') { %>
+            <form method="POST" action="/projects/<%= p.projectId %>/site-visits/<%= v.visitId %>/complete" class="m-0">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-secondary-container hover:bg-primary-container text-on-secondary-container font-label-sm text-label-sm transition-colors cursor-pointer">
+                <span class="material-symbols-outlined text-[15px]">check_circle</span>
+                <span>Mark Completed</span>
+              </button>
+            </form>
+            <% } %>
+            <button
+              type="button"
+              class="btn-edit-site-visit inline-flex items-center gap-1 px-2.5 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm transition-colors cursor-pointer"
+              data-visit-id="<%= v.visitId %>"
+              data-visit-date="<%= v.visitDateInput || '' %>"
+              data-site-address="<%= v.siteAddress || '' %>"
+              data-time-slot="<%= v.timeSlot || '' %>"
+              data-visit-status="<%= v.visitStatus %>"
+              data-requirements="<%= v.requirements || '' %>"
+              data-measurements="<%= v.measurements || '' %>"
+              data-visit-notes="<%= v.visitNotes || '' %>"
+            >
+              <span class="material-symbols-outlined text-[15px]">edit</span>
+              <span>Edit</span>
+            </button>
+            <button
+              type="button"
+              class="btn-cancel-site-visit inline-flex items-center gap-1 px-2.5 py-1.5 bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-label-sm text-label-sm transition-colors cursor-pointer"
+              data-visit-id="<%= v.visitId %>"
+            >
+              <span class="material-symbols-outlined text-[15px]">cancel</span>
+              <span>Cancel</span>
+            </button>
+          </div>
+          <% } %>
+        </div>
+
+        <% if (v.requirements || v.measurements || v.visitNotes) { %>
+        <dl class="grid grid-cols-1 md:grid-cols-3 gap-space-sm">
+          <% if (v.requirements) { %>
+          <div>
+            <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Requirements</dt>
+            <dd class="font-body-sm text-body-sm text-on-surface whitespace-pre-line"><%= v.requirements %></dd>
+          </div>
+          <% } %>
+          <% if (v.measurements) { %>
+          <div>
+            <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Measurements</dt>
+            <dd class="font-body-sm text-body-sm text-on-surface whitespace-pre-line"><%= v.measurements %></dd>
+          </div>
+          <% } %>
+          <% if (v.visitNotes) { %>
+          <div>
+            <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Visit Notes</dt>
+            <dd class="font-body-sm text-body-sm text-on-surface whitespace-pre-line"><%= v.visitNotes %></dd>
+          </div>
+          <% } %>
+        </dl>
+        <% } %>
+
+        <% if (isCancelled && v.cancellationReason) { %>
+        <div class="px-3 py-2 bg-error-container/40 border-l-2 border-error font-body-sm text-body-sm text-on-surface">
+          <span class="font-label-sm text-label-sm uppercase tracking-wider text-error mr-1">Cancellation Reason:</span>
+          <%= v.cancellationReason %>
+          <% if (v.cancelledByName) { %><span class="text-outline ml-2">(By <%= v.cancelledByName %>, <%= fmtColomboDateTime(v.cancelledAt) %>)</span><% } %>
+        </div>
+        <% } %>
+
+        <!-- PHOTOS -->
+        <div class="space-y-space-xs pt-space-xs border-t border-outline-variant/20">
+          <div class="flex items-center justify-between">
+            <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Photos (<%= vPhotos.length %> / 5)</span>
+          </div>
+          <% if (vPhotos.length > 0) { %>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-space-sm">
+            <% vPhotos.forEach(function(ph) { %>
+            <div class="border border-outline-variant/40 bg-surface-container-low p-1.5 flex flex-col gap-1">
+              <a href="/projects/<%= p.projectId %>/site-visits/<%= v.visitId %>/photos/<%= ph.photoId %>" target="_blank" rel="noopener" class="block aspect-video bg-surface-container overflow-hidden">
+                <img src="/projects/<%= p.projectId %>/site-visits/<%= v.visitId %>/photos/<%= ph.photoId %>" alt="<%= ph.originalFilename %>" class="w-full h-full object-cover">
+              </a>
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-code-tabular text-[11px] text-on-surface-variant truncate" title="<%= ph.originalFilename %>"><%= ph.originalFilename %></span>
+                <% if (canMutate) { %>
+                <form method="POST" action="/projects/<%= p.projectId %>/site-visits/<%= v.visitId %>/photos/<%= ph.photoId %>/remove" class="m-0 shrink-0">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" title="Remove photo" class="text-error hover:text-on-error hover:bg-error p-0.5 transition-colors cursor-pointer">
+                    <span class="material-symbols-outlined text-[15px]">delete</span>
+                  </button>
+                </form>
+                <% } %>
+              </div>
+            </div>
+            <% }); %>
+          </div>
+          <% } else { %>
+          <p class="font-body-sm text-body-sm text-outline">No photos attached.</p>
+          <% } %>
+
+          <% if (canMutate && vPhotos.length < 5) { %>
+          <form method="POST" action="/projects/<%= p.projectId %>/site-visits/<%= v.visitId %>/photos" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2 pt-1">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="file" name="photos" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple required class="font-body-sm text-body-sm text-on-surface-variant">
+            <button type="submit" class="px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm transition-colors cursor-pointer">Upload Photos</button>
+          </form>
+          <% } %>
+        </div>
+
+        <!-- AUDIT HISTORY -->
+        <% if (vHistory.length > 0) { %>
+        <details class="pt-space-xs border-t border-outline-variant/20">
+          <summary class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider cursor-pointer select-none">
+            Audit History (<%= vHistory.length %>)
+          </summary>
+          <div class="mt-2 space-y-1.5">
+            <% vHistory.forEach(function(vh) { %>
+            <div class="text-body-sm font-body-sm bg-surface-container-low px-2.5 py-1.5 border-l-2 border-outline-variant">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-label-sm text-label-sm text-primary uppercase"><%= vh.actionType %></span>
+                <span class="font-code-tabular text-[11px] text-on-surface-variant"><%= vh.fieldName %></span>
+                <span class="font-code-tabular text-[10px] text-outline ml-auto"><%= fmtColomboDateTime(vh.changedAt) %> • <%= vh.changedByName %></span>
+              </div>
+              <% if (vh.oldValue !== null || vh.newValue !== null) { %>
+              <div class="text-on-surface-variant mt-0.5">
+                <% if (vh.oldValue !== null) { %><span class="line-through text-outline"><%= vh.oldValue %></span> → <% } %>
+                <span class="text-on-surface"><%= vh.newValue !== null ? vh.newValue : '(removed)' %></span>
+              </div>
+              <% } %>
+              <% if (vh.changeReason) { %>
+              <div class="text-on-surface-variant italic mt-0.5">Reason: &ldquo;<%= vh.changeReason %>&rdquo;</div>
+              <% } %>
+            </div>
+            <% }); %>
+          </div>
+        </details>
+        <% } %>
+      </article>
+      <% }); %>
+    </div>
+    <% } %>
+  </div>
+
   <!-- HISTORY TIMELINE -->
   <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
     <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">
@@ -355,6 +587,185 @@
   dialog.addEventListener('click', function(e) {
     if (e.target === dialog) closeDialog();
   });
+})();
+</script>
+<% } %>
+
+<% if (p.projectStatus === 'ACTIVE') { %>
+<!-- CREATE SITE VISIT MODAL -->
+<dialog id="createSiteVisitDialog" class="bg-surface-container border border-outline-variant/60 shadow-2xl w-full max-w-lg p-0 open:flex open:flex-col backdrop:bg-black/40" aria-modal="true">
+  <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Schedule Site Visit</h2>
+    <button type="button" class="p-space-xs text-outline hover:text-on-surface" id="createSvClose" aria-label="Close"><span class="material-symbols-outlined text-[20px]">close</span></button>
+  </div>
+  <form method="POST" action="/projects/<%= p.projectId %>/site-visits" enctype="multipart/form-data" class="px-space-md py-space-md space-y-space-sm">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+      <div>
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Visit Date (Asia/Colombo) <span class="text-error">*</span></label>
+        <input type="date" name="visitDate" required class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface font-code-tabular">
+      </div>
+      <div>
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Time Slot</label>
+        <input type="text" name="timeSlot" maxlength="100" placeholder="e.g. 09:00 AM - Morning" class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface">
+      </div>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Site Address <span class="text-error">*</span></label>
+      <input type="text" name="siteAddress" required maxlength="1000" value="<%= p.projectAddress || customer.address || '' %>" class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface">
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Requirements</label>
+      <textarea name="requirements" rows="2" maxlength="4000" class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Measurements</label>
+      <textarea name="measurements" rows="2" maxlength="4000" class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Visit Notes</label>
+      <textarea name="visitNotes" rows="2" maxlength="4000" class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Photos (Max 5, JPG/PNG/WebP, 5 MB each)</label>
+      <input type="file" name="photos" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple class="w-full font-body-sm text-body-sm text-on-surface-variant">
+    </div>
+    <div class="flex justify-end gap-space-sm pt-space-sm">
+      <button type="button" id="createSvAbort" class="px-4 py-2 bg-surface-container-high text-on-surface font-label-md text-label-md">Cancel</button>
+      <button type="submit" class="px-4 py-2 bg-primary-container text-on-primary-container font-label-md text-label-md">Save Site Visit</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- EDIT SITE VISIT MODAL -->
+<dialog id="editSiteVisitDialog" class="bg-surface-container border border-outline-variant/60 shadow-2xl w-full max-w-lg p-0 open:flex open:flex-col backdrop:bg-black/40" aria-modal="true">
+  <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Edit Site Visit</h2>
+    <button type="button" class="p-space-xs text-outline hover:text-on-surface" id="editSvClose" aria-label="Close"><span class="material-symbols-outlined text-[20px]">close</span></button>
+  </div>
+  <form id="editSiteVisitForm" method="POST" action="" enctype="multipart/form-data" class="px-space-md py-space-md space-y-space-sm">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
+      <div>
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Visit Date <span class="text-error">*</span></label>
+        <input type="date" name="visitDate" id="editSvDate" required class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface font-code-tabular">
+      </div>
+      <div>
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Time Slot</label>
+        <input type="text" name="timeSlot" id="editSvTimeSlot" maxlength="100" class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface">
+      </div>
+      <div>
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Status</label>
+        <select name="visitStatus" id="editSvStatus" class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface">
+          <option value="SCHEDULED">SCHEDULED</option>
+          <option value="COMPLETED">COMPLETED</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Site Address <span class="text-error">*</span></label>
+      <input type="text" name="siteAddress" id="editSvAddress" required maxlength="1000" class="w-full h-10 px-3 bg-surface border border-outline-variant/60 text-on-surface">
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Requirements</label>
+      <textarea name="requirements" id="editSvRequirements" rows="2" maxlength="4000" class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Measurements</label>
+      <textarea name="measurements" id="editSvMeasurements" rows="2" maxlength="4000" class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Visit Notes</label>
+      <textarea name="visitNotes" id="editSvNotes" rows="2" maxlength="4000" class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Add Photos (Optional)</label>
+      <input type="file" name="photos" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple class="w-full font-body-sm text-body-sm text-on-surface-variant">
+    </div>
+    <div class="flex justify-end gap-space-sm pt-space-sm">
+      <button type="button" id="editSvAbort" class="px-4 py-2 bg-surface-container-high text-on-surface font-label-md text-label-md">Cancel</button>
+      <button type="submit" class="px-4 py-2 bg-primary-container text-on-primary-container font-label-md text-label-md">Save Changes</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- CANCEL SITE VISIT MODAL -->
+<dialog id="cancelSiteVisitDialog" class="bg-surface-container border border-outline-variant/60 shadow-2xl w-full max-w-md p-0 open:flex open:flex-col backdrop:bg-black/40" aria-modal="true">
+  <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Cancel Site Visit</h2>
+    <button type="button" class="p-space-xs text-outline hover:text-on-surface" id="cancelSvClose" aria-label="Close"><span class="material-symbols-outlined text-[20px]">close</span></button>
+  </div>
+  <form id="cancelSiteVisitForm" method="POST" action="" class="px-space-md py-space-md space-y-space-sm">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <p class="font-body-sm text-body-sm text-on-surface-variant">Cancelled site visits become permanently read-only. Please provide a mandatory reason.</p>
+    <div>
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Cancellation Reason <span class="text-error">*</span></label>
+      <textarea name="reason" id="cancelSvReason" rows="3" maxlength="500" required class="w-full p-2.5 bg-surface border border-outline-variant/60 text-on-surface"></textarea>
+    </div>
+    <div class="flex justify-end gap-space-sm pt-space-sm">
+      <button type="button" id="cancelSvAbort" class="px-4 py-2 bg-surface-container-high text-on-surface font-label-md text-label-md">Keep Visit</button>
+      <button type="submit" class="px-4 py-2 bg-error text-on-error font-label-md text-label-md">Confirm Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function initSiteVisitDialogs() {
+  var projectId = '<%= p.projectId %>';
+  var createDlg = document.getElementById('createSiteVisitDialog');
+  var newBtn = document.getElementById('btn-new-site-visit');
+  if (createDlg && newBtn) {
+    newBtn.addEventListener('click', function() { createDlg.showModal(); });
+    ['createSvClose', 'createSvAbort'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function() { createDlg.close(); });
+    });
+  }
+
+  var editDlg = document.getElementById('editSiteVisitDialog');
+  var editForm = document.getElementById('editSiteVisitForm');
+  if (editDlg && editForm) {
+    document.querySelectorAll('.btn-edit-site-visit').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var vid = btn.getAttribute('data-visit-id');
+        editForm.setAttribute('action', '/projects/' + projectId + '/site-visits/' + vid + '/edit');
+        document.getElementById('editSvDate').value = btn.getAttribute('data-visit-date') || '';
+        document.getElementById('editSvAddress').value = btn.getAttribute('data-site-address') || '';
+        document.getElementById('editSvTimeSlot').value = btn.getAttribute('data-time-slot') || '';
+        document.getElementById('editSvRequirements').value = btn.getAttribute('data-requirements') || '';
+        document.getElementById('editSvMeasurements').value = btn.getAttribute('data-measurements') || '';
+        document.getElementById('editSvNotes').value = btn.getAttribute('data-visit-notes') || '';
+        var statusEl = document.getElementById('editSvStatus');
+        var curStatus = btn.getAttribute('data-visit-status') || 'SCHEDULED';
+        statusEl.value = curStatus;
+        var schedOpt = statusEl.querySelector('option[value="SCHEDULED"]');
+        if (schedOpt) schedOpt.disabled = (curStatus === 'COMPLETED');
+        editDlg.showModal();
+      });
+    });
+    ['editSvClose', 'editSvAbort'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function() { editDlg.close(); });
+    });
+  }
+
+  var cancelDlg = document.getElementById('cancelSiteVisitDialog');
+  var cancelForm = document.getElementById('cancelSiteVisitForm');
+  if (cancelDlg && cancelForm) {
+    document.querySelectorAll('.btn-cancel-site-visit').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var vid = btn.getAttribute('data-visit-id');
+        cancelForm.setAttribute('action', '/projects/' + projectId + '/site-visits/' + vid + '/cancel');
+        var reasonEl = document.getElementById('cancelSvReason');
+        if (reasonEl) reasonEl.value = '';
+        cancelDlg.showModal();
+      });
+    });
+    ['cancelSvClose', 'cancelSvAbort'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function() { cancelDlg.close(); });
+    });
+  }
 })();
 </script>
 <% } %>
