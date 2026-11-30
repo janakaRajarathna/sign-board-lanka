@@ -264,8 +264,11 @@ async function postCancelProject(req, res, next) {
       if (typeof req?.accepts === 'function' && !req.accepts('html')) {
         return res.status(400).json({ error: firstError, errors: validation.errors });
       }
-      // Re-fetch the project to re-render the details page with an error
-      const p = await projectService.getProjectDetails(projectId);
+      // Re-fetch the project and its site visits to re-render the details page with an error
+      const [p, siteVisits] = await Promise.all([
+        projectService.getProjectDetails(projectId),
+        siteVisitService.listProjectSiteVisits(projectId),
+      ]);
       if (!p) {
         const err = new Error('Project not found');
         err.statusCode = 404;
@@ -276,6 +279,7 @@ async function postCancelProject(req, res, next) {
         user,
         csrfToken,
         p,
+        siteVisits,
         cancelError: firstError,
       });
     }
@@ -293,7 +297,10 @@ async function postCancelProject(req, res, next) {
         if (typeof req?.accepts === 'function' && !req.accepts('html')) {
           return res.status(status).json({ error: err.message });
         }
-        const p = await projectService.getProjectDetails(projectId);
+        const [p, siteVisits] = await Promise.all([
+          projectService.getProjectDetails(projectId),
+          siteVisitService.listProjectSiteVisits(projectId),
+        ]);
         if (!p) {
           const notFound = new Error('Project not found');
           notFound.statusCode = 404;
@@ -304,6 +311,7 @@ async function postCancelProject(req, res, next) {
           user,
           csrfToken,
           p,
+          siteVisits,
           cancelError: err.message,
         });
       }

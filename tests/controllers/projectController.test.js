@@ -19,12 +19,14 @@ require.cache[databaseConfigPath] = {
 const projectServicePath = path.resolve(__dirname, '../../src/services/projectService.js');
 const siteVisitServicePath = path.resolve(__dirname, '../../src/services/siteVisitService.js');
 
+let mockListProjectSiteVisits = async () => [];
+
 require.cache[siteVisitServicePath] = {
   id: siteVisitServicePath,
   filename: siteVisitServicePath,
   loaded: true,
   exports: {
-    listProjectSiteVisits: async () => [],
+    listProjectSiteVisits: async (...args) => mockListProjectSiteVisits(...args),
   },
 };
 
@@ -420,6 +422,7 @@ describe('projectController.postCancelProject', () => {
       history: [],
     });
     mockCancelProject = async (projectId) => ({ projectId });
+    mockListProjectSiteVisits = async () => [];
   });
 
   it('19. Missing session user returns 403', async () => {
@@ -532,5 +535,72 @@ describe('projectController.postCancelProject', () => {
 
     assert.ok(capturedErr);
     assert.strictEqual(capturedErr.message, 'Unexpected DB failure');
+  });
+
+  it('25. Validation failure preserves existing siteVisits records in rendered projects/detail', async () => {
+    const sampleVisits = [
+      { visitId: 11, projectId: 5, visitStatus: 'COMPLETED', siteAddress: '45 Galle Rd' },
+      { visitId: 12, projectId: 5, visitStatus: 'SCHEDULED', siteAddress: '45 Galle Rd' },
+    ];
+    let capturedProjectId = null;
+    mockListProjectSiteVisits = async (projectId) => {
+      capturedProjectId = projectId;
+      return sampleVisits;
+    };
+
+    const req = createMockRequest({
+      authorizedProjectId: 5,
+      body: { reason: '' },
+    });
+    const res = createMockResponse();
+    await projectController.postCancelProject(req, res, (err) => { if (err) throw err; });
+
+    assert.strictEqual(res.statusCode, 400);
+    assert.strictEqual(res._view, 'projects/detail');
+    assert.strictEqual(capturedProjectId, 5);
+    assert.deepStrictEqual(res._locals.siteVisits, sampleVisits);
+    assert.ok(res._locals.cancelError);
+  });
+
+  it('26. ProjectCancellationError preserves existing siteVisits records in rendered projects/detail', async () => {
+    const sampleVisits = [
+      { visitId: 21, projectId: 7, visitStatus: 'COMPLETED', siteAddress: '10 Kandy Rd' },
+    ];
+    let capturedProjectId = null;
+    mockListProjectSiteVisits = async (projectId) => {
+      capturedProjectId = projectId;
+      return sampleVisits;
+    };
+    mockCancelProject = async () => {
+      throw new MockProjectCancellationError('Only active projects can be cancelled.', { statusCode: 409 });
+    };
+
+    const req = createMockRequest({
+      authorizedProjectId: 7,
+      body: { reason: 'Valid reason' },
+    });
+    const res = createMockResponse();
+    await projectController.postCancelProject(req, res, (err) => { if (err) throw err; });
+
+    assert.strictEqual(res.statusCode, 409);
+    assert.strictEqual(res._view, 'projects/detail');
+    assert.strictEqual(capturedProjectId, 7);
+    assert.deepStrictEqual(res._locals.siteVisits, sampleVisits);
+    assert.strictEqual(res._locals.cancelError, 'Only active projects can be cancelled.');
+  });
+
+  it('27. Site visit retrieval failure during cancellation error re-render is forwarded to next(err)', async () => {
+    const visitErr = new Error('Site visits query failed');
+    mockListProjectSiteVisits = async () => { throw visitErr; };
+
+    const req = createMockRequest({
+      authorizedProjectId: 5,
+      body: { reason: '' },
+    });
+    const res = createMockResponse();
+    let capturedErr = null;
+    await projectController.postCancelProject(req, res, (err) => { capturedErr = err; });
+
+    assert.strictEqual(capturedErr, visitErr);
   });
 });
