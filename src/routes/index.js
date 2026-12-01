@@ -5,6 +5,7 @@ const authController = require('../controllers/authController');
 const dashboardController = require('../controllers/dashboardController');
 const projectController = require('../controllers/projectController');
 const siteVisitController = require('../controllers/siteVisitController');
+const budgetController = require('../controllers/budgetController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
@@ -36,6 +37,70 @@ router.get(
   requireAuth,
   requireRole('OWNER', 'PROJECT_MANAGER'),
   siteVisitController.getSiteVisitsPage
+);
+
+// Budgets – Phase 1 listing/detail & Phase 2 preparation/submission/review
+router.get(
+  '/budgets',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.getBudgets
+);
+
+router.post(
+  '/budgets',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postCreateBudget
+);
+
+router.get(
+  '/budgets/:budgetId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.getBudgetDetails
+);
+
+router.post(
+  '/budgets/:budgetId/items',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postAddBudgetItem
+);
+
+router.post(
+  '/budgets/:budgetId/items/:itemId/edit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postUpdateBudgetItem
+);
+
+router.post(
+  '/budgets/:budgetId/items/:itemId/delete',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postDeleteBudgetItem
+);
+
+router.post(
+  '/budgets/:budgetId/submit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postSubmitBudget
+);
+
+router.post(
+  '/budgets/:budgetId/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  budgetController.postApproveBudget
+);
+
+router.post(
+  '/budgets/:budgetId/request-revision',
+  requireAuth,
+  requireRole('OWNER'),
+  budgetController.postRequestBudgetRevision
 );
 
 // New project registration form & supporting OWNER-only endpoints (registered BEFORE /projects/:projectId)
