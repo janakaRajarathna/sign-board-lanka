@@ -271,4 +271,41 @@ describe('Budgets EJS Views', () => {
     assert.ok(html.includes('value="Day shift"'));
     assert.ok(html.includes('value="3000"'));
   });
+
+  it('renders budgets/index.ejs with projectId preselected when formValues.projectId matches an eligible project', () => {
+    const tpl = fs.readFileSync(budgetsIndexPath, 'utf8');
+    const html = ejs.render(
+      tpl,
+      {
+        user: { userId: 3, fullName: 'Accounts User', role: 'ACCOUNTS' },
+        csrfToken: 'd'.repeat(64),
+        data: {
+          budgets: [],
+          pagination: { page: 1, pageSize: 10, totalCount: 0, totalPages: 1 },
+          filters: { search: '', status: '' },
+        },
+        eligibleProjects: [
+          {
+            projectId: 103,
+            projectCode: 'SBL-2026-0103',
+            projectName: 'Alpha Sign',
+            designVersionNumber: 1,
+            nextVersionNumber: 1,
+          },
+          {
+            projectId: 104,
+            projectCode: 'SBL-2026-0104',
+            projectName: 'Keells Supermarket Pylon Signboard',
+            designVersionNumber: 2,
+            nextVersionNumber: 1,
+          },
+        ],
+        formValues: { projectId: '104' },
+      },
+      { filename: budgetsIndexPath }
+    );
+
+    assert.ok(html.includes('<option value="104" selected>'));
+    assert.ok(!html.includes('<option value="103" selected>'));
+  });
 });

@@ -194,6 +194,7 @@ describe('Accounts Dashboard EJS View Data Binding Tests', () => {
     // Task 1: BUDGET_PREP
     assert.ok(html.includes('PRJ-2026-104'), 'BUDGET_PREP project code must be rendered');
     assert.ok(html.includes('Prepare Budget'), 'BUDGET_PREP action label must be rendered');
+    assert.ok(html.includes('href="/budgets?projectId=104"'), 'BUDGET_PREP must link to /budgets?projectId=104');
 
     // Task 2: QUOTATION_DRAFT
     assert.ok(html.includes('PRJ-2026-106'), 'QUOTATION_DRAFT project code must be rendered');

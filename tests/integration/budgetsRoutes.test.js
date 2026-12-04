@@ -499,4 +499,53 @@ describe('Budgets Routes Integration', () => {
     assert.strictEqual(revRes.statusCode, 200);
     assert.strictEqual(JSON.parse(revRes.text).budget.approvalStatus, 'REJECTED');
   });
+
+  it('GET /budgets?projectId=5 preselects project 5 in the Create New Draft Budget form for ACCOUNTS', async () => {
+    const accounts = await loginAs(server, 'accounts@test.local');
+
+    mockDbQueryHandler = async (sql) => {
+      if (sql.includes('COUNT(*)::int AS total_count')) {
+        return { rows: [{ total_count: 0 }] };
+      }
+      if (sql.includes('next_version_number')) {
+        return {
+          rows: [
+            {
+              project_id: '5',
+              project_code: 'SBL-2026-0005',
+              project_name: 'Keells Pylon Sign',
+              customer_name: 'JayKay Marketing',
+              design_id: '8',
+              design_version_number: 1,
+              next_version_number: 1,
+            },
+            {
+              project_id: '6',
+              project_code: 'SBL-2026-0006',
+              project_name: 'Other Project',
+              customer_name: 'Other Customer',
+              design_id: '9',
+              design_version_number: 1,
+              next_version_number: 1,
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    };
+
+    const res = await sendRequest(server, {
+      method: 'GET',
+      path: '/budgets?projectId=5',
+      headers: {
+        Cookie: accounts.cookie,
+        Accept: 'text/html',
+      },
+    });
+
+    assert.strictEqual(res.statusCode, 200);
+    assert.ok(res.text.includes('Create New Draft Budget'));
+    assert.ok(res.text.includes('<option value="5" selected>'));
+    assert.ok(!res.text.includes('<option value="6" selected>'));
+  });
 });

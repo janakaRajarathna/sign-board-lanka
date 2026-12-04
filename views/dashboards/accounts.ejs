@@ -434,9 +434,15 @@
         Customer: <strong class="text-on-surface"><%= item.customerName %></strong> — <%= item.description %>
       </p>
     </div>
+    <% if (item.taskType === 'BUDGET_PREP' && item.projectId) { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/budgets?projectId=<%= encodeURIComponent(item.projectId) %>">
+      <%= item.actionLabel %>
+    </a>
+    <% } else { %>
     <button class="px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" onclick="handleQuickAction('<%= item.actionLabel %>', '<%= item.projectCode %>')" type="button">
       <%= item.actionLabel %>
     </button>
+    <% } %>
   </div>
   <% }); %>
 <% } %>

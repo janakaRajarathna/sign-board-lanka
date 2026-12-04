@@ -110,7 +110,23 @@ describe('budgetController.getBudgets', () => {
     assert.strictEqual(res._view, 'budgets/index');
     assert.strictEqual(capturedArgs.role, 'ACCOUNTS');
     assert.strictEqual(capturedArgs.status, '');
+    assert.deepStrictEqual(res._locals.formValues, {});
     assert.ok(typeof res._locals.csrfToken === 'string');
+  });
+
+  it('prepopulates formValues.projectId when query.projectId is a valid positive integer and ignores invalid values', async () => {
+    const validReq = createMockRequest({ role: 'ACCOUNTS', userId: '3', query: { projectId: '104' } });
+    const validRes = createMockResponse();
+    await budgetController.getBudgets(validReq, validRes, (err) => { if (err) throw err; });
+
+    assert.strictEqual(validRes._view, 'budgets/index');
+    assert.deepStrictEqual(validRes._locals.formValues, { projectId: '104' });
+
+    const invalidReq = createMockRequest({ role: 'ACCOUNTS', userId: '3', query: { projectId: 'abc' } });
+    const invalidRes = createMockResponse();
+    await budgetController.getBudgets(invalidReq, invalidRes, (err) => { if (err) throw err; });
+
+    assert.deepStrictEqual(invalidRes._locals.formValues, {});
   });
 
   it('forwards service errors to next(err)', async () => {

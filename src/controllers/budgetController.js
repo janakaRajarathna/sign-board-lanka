@@ -133,9 +133,10 @@ async function getBudgets(req, res, next) {
     const user = requireAuthorizedUser(req, res);
     if (!user) return;
 
-    const { search, status, page } = req.query || {};
+    const { search, status, page, projectId } = req.query || {};
     const rawStatus = typeof status === 'string' ? status.trim() : '';
     const cleanStatus = VALID_APPROVAL_STATUSES.has(rawStatus) ? rawStatus : '';
+    const preselectedProjectId = budgetService.parsePositiveInteger(projectId);
 
     const [data, eligibleProjects] = await Promise.all([
       budgetService.listBudgets({
@@ -163,7 +164,7 @@ async function getBudgets(req, res, next) {
       eligibleProjects,
       budgetError: null,
       fieldErrors: {},
-      formValues: {},
+      formValues: preselectedProjectId ? { projectId: String(preselectedProjectId) } : {},
       flashMessage: consumeFlash(req),
     });
   } catch (err) {
