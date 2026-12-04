@@ -603,4 +603,221 @@ describe('siteVisitService', () => {
       assert.strictEqual(limit, 50);
     });
   });
+
+  describe('completeSiteVisit stage transitions', () => {
+    function setupCompleteMock({ stageOrder, failStageChange = false }) {
+      const executed = [];
+      let released = false;
+      mockConnectFn = async () => ({
+        query: async (sql, params) => {
+          executed.push({ sql, params });
+          if (sql.includes('FROM public.projects')) {
+            return { rows: [{ project_id: 10, project_status: 'ACTIVE', current_stage_id: stageOrder, stage_order: stageOrder }] };
+          }
+          if (sql.includes('FROM public.site_visits')) {
+            return { rows: [{ visit_id: 5, visit_status: 'SCHEDULED' }] };
+          }
+          if (sql.includes('FROM public.project_stages')) {
+            return { rows: [{ stage_id: params[0] }] };
+          }
+          if (sql.includes('public.change_project_stage') && failStageChange) {
+            throw new Error('Stage transition failed');
+          }
+          return { rows: [] };
+        },
+        release: () => {
+          released = true;
+        },
+      });
+      return { executed, isReleased: () => released };
+    }
+
+    it('advances Stage 1 project to Stage 3 via two sequential change_project_stage calls in order', async () => {
+      const { executed, isReleased } = setupCompleteMock({ stageOrder: 1 });
+
+      const res = await siteVisitService.completeSiteVisit({ projectId: 10, visitId: 5, userId: 2 });
+      assert.deepStrictEqual(res, { visitId: 5, projectId: 10 });
+      assert.strictEqual(isReleased(), true);
+
+      const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
+      assert.strictEqual(stageCalls.length, 2);
+      assert.deepStrictEqual(stageCalls[0].params.slice(0, 4), [10, 2, 2, false]);
+      assert.deepStrictEqual(stageCalls[1].params.slice(0, 4), [10, 2, 3, false]);
+      assert.strictEqual(executed[0].sql, 'BEGIN');
+      assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+    });
+
+    it('advances Stage 2 project to Stage 3 via a single change_project_stage call', async () => {
+      const { executed, isReleased } = setupCompleteMock({ stageOrder: 2 });
+
+      await siteVisitService.completeSiteVisit({ projectId: 10, visitId: 5, userId: 2 });
+      assert.strictEqual(isReleased(), true);
+
+      const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
+      assert.strictEqual(stageCalls.length, 1);
+      assert.deepStrictEqual(stageCalls[0].params.slice(0, 4), [10, 2, 3, false]);
+      assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+    });
+
+    it('leaves project stage unchanged when project is already at Stage 3 or higher', async () => {
+      for (const stageOrder of [3, 4]) {
+        const { executed, isReleased } = setupCompleteMock({ stageOrder });
+
+        await siteVisitService.completeSiteVisit({ projectId: 10, visitId: 5, userId: 2 });
+        assert.strictEqual(isReleased(), true);
+
+        const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
+        assert.strictEqual(stageCalls.length, 0);
+        assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+      }
+    });
+
+    it('rolls back the entire transaction if change_project_stage fails', async () => {
+      const { executed, isReleased } = setupCompleteMock({ stageOrder: 2, failStageChange: true });
+
+      await assert.rejects(
+        () => siteVisitService.completeSiteVisit({ projectId: 10, visitId: 5, userId: 2 }),
+        (err) => err.message === 'Stage transition failed'
+      );
+      assert.strictEqual(isReleased(), true);
+      assert.strictEqual(executed[executed.length - 1].sql, 'ROLLBACK');
+      assert.strictEqual(executed.some((q) => q.sql === 'COMMIT'), false);
+    });
+  });
+
+  describe('updateSiteVisit stage transitions', () => {
+    function setupUpdateMock({ stageOrder, currentStatus = 'SCHEDULED', failStageChange = false }) {
+      const executed = [];
+      let released = false;
+      mockConnectFn = async () => ({
+        query: async (sql, params) => {
+          executed.push({ sql, params });
+          if (sql.includes('FROM public.projects')) {
+            return { rows: [{ project_id: 10, project_status: 'ACTIVE', current_stage_id: stageOrder, stage_order: stageOrder }] };
+          }
+          if (sql.includes('FROM public.site_visits')) {
+            return {
+              rows: [
+                {
+                  visit_id: 5,
+                  visit_date: '2026-11-15',
+                  site_address: '45 Galle Road',
+                  time_slot: '09:00 AM',
+                  visit_status: currentStatus,
+                  requirements: 'Banner',
+                  measurements: '10x4',
+                  visit_notes: 'Notes',
+                },
+              ],
+            };
+          }
+          if (sql.includes('FROM public.project_stages')) {
+            return { rows: [{ stage_id: params[0] }] };
+          }
+          if (sql.includes('public.change_project_stage') && failStageChange) {
+            throw new Error('Stage transition failed');
+          }
+          return { rows: [] };
+        },
+        release: () => {
+          released = true;
+        },
+      });
+      return { executed, isReleased: () => released };
+    }
+
+    const baseUpdateData = {
+      visitDate: '2026-11-15',
+      siteAddress: '45 Galle Road',
+      timeSlot: '09:00 AM',
+      visitStatus: 'COMPLETED',
+      requirements: 'Banner',
+      measurements: '10x4',
+      visitNotes: 'Notes',
+    };
+
+    it('advances Stage 1 project to Stage 3 via two sequential calls when updateSiteVisit transitions SCHEDULED -> COMPLETED', async () => {
+      const { executed, isReleased } = setupUpdateMock({ stageOrder: 1 });
+
+      const res = await siteVisitService.updateSiteVisit({
+        projectId: 10,
+        visitId: 5,
+        userId: 2,
+        data: baseUpdateData,
+      });
+      assert.strictEqual(res.visitId, 5);
+      assert.strictEqual(isReleased(), true);
+
+      const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
+      assert.strictEqual(stageCalls.length, 2);
+      assert.deepStrictEqual(stageCalls[0].params.slice(0, 4), [10, 2, 2, false]);
+      assert.deepStrictEqual(stageCalls[1].params.slice(0, 4), [10, 2, 3, false]);
+      assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+    });
+
+    it('advances Stage 2 project to Stage 3 via single call when updateSiteVisit transitions SCHEDULED -> COMPLETED', async () => {
+      const { executed, isReleased } = setupUpdateMock({ stageOrder: 2 });
+
+      await siteVisitService.updateSiteVisit({
+        projectId: 10,
+        visitId: 5,
+        userId: 2,
+        data: baseUpdateData,
+      });
+      assert.strictEqual(isReleased(), true);
+
+      const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
+      assert.strictEqual(stageCalls.length, 1);
+      assert.deepStrictEqual(stageCalls[0].params.slice(0, 4), [10, 2, 3, false]);
+      assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+    });
+
+    it('leaves Stage 3+ project unchanged when updateSiteVisit transitions SCHEDULED -> COMPLETED', async () => {
+      for (const stageOrder of [3, 4]) {
+        const { executed, isReleased } = setupUpdateMock({ stageOrder });
+
+        await siteVisitService.updateSiteVisit({
+          projectId: 10,
+          visitId: 5,
+          userId: 2,
+          data: baseUpdateData,
+        });
+        assert.strictEqual(isReleased(), true);
+        assert.strictEqual(executed.some((q) => q.sql.includes('public.change_project_stage')), false);
+        assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+      }
+    });
+
+    it('does not advance stage when editing an already COMPLETED visit', async () => {
+      const { executed, isReleased } = setupUpdateMock({ stageOrder: 2, currentStatus: 'COMPLETED' });
+
+      await siteVisitService.updateSiteVisit({
+        projectId: 10,
+        visitId: 5,
+        userId: 2,
+        data: { ...baseUpdateData, visitNotes: 'Updated notes' },
+      });
+      assert.strictEqual(isReleased(), true);
+      assert.strictEqual(executed.some((q) => q.sql.includes('public.change_project_stage')), false);
+      assert.strictEqual(executed[executed.length - 1].sql, 'COMMIT');
+    });
+
+    it('rolls back the entire transaction if stage transition fails during updateSiteVisit', async () => {
+      const { executed, isReleased } = setupUpdateMock({ stageOrder: 2, failStageChange: true });
+
+      await assert.rejects(
+        () =>
+          siteVisitService.updateSiteVisit({
+            projectId: 10,
+            visitId: 5,
+            userId: 2,
+            data: baseUpdateData,
+          }),
+        (err) => err.message === 'Stage transition failed'
+      );
+      assert.strictEqual(isReleased(), true);
+      assert.strictEqual(executed[executed.length - 1].sql, 'ROLLBACK');
+      assert.strictEqual(executed.some((q) => q.sql === 'COMMIT'), false);
+    });
+  });
 });

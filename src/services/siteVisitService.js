@@ -210,10 +210,11 @@ async function persistPreparedPhotos(client, { visitId, projectId, userId, prepa
 
 async function lockActiveProject(client, projectId) {
   const res = await client.query(
-    `SELECT project_id, project_status
-     FROM public.projects
-     WHERE project_id = $1
-     FOR UPDATE`,
+    `SELECT p.project_id, p.project_status, p.current_stage_id, ps.stage_order
+     FROM public.projects p
+     LEFT JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
+     WHERE p.project_id = $1
+     FOR UPDATE OF p`,
     [projectId]
   );
 
@@ -228,6 +229,63 @@ async function lockActiveProject(client, projectId) {
     );
   }
   return project;
+}
+
+async function resolveActiveStageIdByOrder(client, stageOrder) {
+  const res = await client.query(
+    `SELECT stage_id
+     FROM public.project_stages
+     WHERE stage_order = $1 AND is_active = TRUE
+     LIMIT 1`,
+    [stageOrder]
+  );
+  const stageId = res?.rows?.[0]?.stage_id;
+  if (!stageId) {
+    throw new SiteVisitError(`Target project stage (Stage ${stageOrder}) is not configured.`, {
+      statusCode: 500,
+    });
+  }
+  return Number(stageId);
+}
+
+async function advanceProjectStageOnVisitCompletion(client, project, projectId, userId) {
+  const currentStageOrder = project?.stage_order != null ? Number(project.stage_order) : null;
+  if (currentStageOrder === 1) {
+    const stage2Id = await resolveActiveStageIdByOrder(client, 2);
+    const stage3Id = await resolveActiveStageIdByOrder(client, 3);
+    await client.query(
+      'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+      [
+        projectId,
+        userId,
+        stage2Id,
+        false,
+        'Site visit completed; advancing project to Requirements Gathering (Stage 2).',
+      ]
+    );
+    await client.query(
+      'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+      [
+        projectId,
+        userId,
+        stage3Id,
+        false,
+        'Site visit completed; Requirements Gathering completed and project moved to Design (Stage 3).',
+      ]
+    );
+  } else if (currentStageOrder === 2) {
+    const stage3Id = await resolveActiveStageIdByOrder(client, 3);
+    await client.query(
+      'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+      [
+        projectId,
+        userId,
+        stage3Id,
+        false,
+        'Site visit completed; Requirements Gathering completed and project moved to Design (Stage 3).',
+      ]
+    );
+  }
 }
 
 function mapVisitRow(row, photos = [], history = []) {
@@ -569,7 +627,7 @@ async function createSiteVisit({ projectId, userId, data, files = [] }) {
 
   try {
     await client.query('BEGIN');
-    await lockActiveProject(client, parsedProjectId);
+    const project = await lockActiveProject(client, parsedProjectId);
 
     const insertRes = await client.query(
       `INSERT INTO public.site_visits (
@@ -653,7 +711,7 @@ async function updateSiteVisit({ projectId, visitId, userId, data, files = [] })
 
   try {
     await client.query('BEGIN');
-    await lockActiveProject(client, parsedProjectId);
+    const project = await lockActiveProject(client, parsedProjectId);
 
     const visitRes = await client.query(
       `SELECT *
@@ -754,6 +812,10 @@ async function updateSiteVisit({ projectId, visitId, userId, data, files = [] })
       writtenDiskPaths,
     });
 
+    if (current.visit_status !== 'COMPLETED' && nextStatus === 'COMPLETED') {
+      await advanceProjectStageOnVisitCompletion(client, project, parsedProjectId, parsedUserId);
+    }
+
     await client.query('COMMIT');
     return { visitId: parsedVisitId, projectId: parsedProjectId, updatedFields: changedFields.length };
   } catch (err) {
@@ -783,7 +845,7 @@ async function completeSiteVisit({ projectId, visitId, userId }) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    await lockActiveProject(client, parsedProjectId);
+    const project = await lockActiveProject(client, parsedProjectId);
 
     const visitRes = await client.query(
       `SELECT visit_id, visit_status
@@ -821,6 +883,8 @@ async function completeSiteVisit({ projectId, visitId, userId }) {
       [parsedVisitId, parsedProjectId, current.visit_status, parsedUserId]
     );
 
+    await advanceProjectStageOnVisitCompletion(client, project, parsedProjectId, parsedUserId);
+
     await client.query('COMMIT');
     return { visitId: parsedVisitId, projectId: parsedProjectId };
   } catch (err) {
@@ -854,7 +918,7 @@ async function cancelSiteVisit({ projectId, visitId, userId, reason }) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    await lockActiveProject(client, parsedProjectId);
+    const project = await lockActiveProject(client, parsedProjectId);
 
     const visitRes = await client.query(
       `SELECT visit_id, visit_status
@@ -924,7 +988,7 @@ async function uploadSiteVisitPhotos({ projectId, visitId, userId, files = [] })
 
   try {
     await client.query('BEGIN');
-    await lockActiveProject(client, parsedProjectId);
+    const project = await lockActiveProject(client, parsedProjectId);
 
     const visitRes = await client.query(
       `SELECT visit_id, visit_status
@@ -998,7 +1062,7 @@ async function removeSiteVisitPhoto({ projectId, visitId, photoId, userId }) {
 
   try {
     await client.query('BEGIN');
-    await lockActiveProject(client, parsedProjectId);
+    const project = await lockActiveProject(client, parsedProjectId);
 
     const visitRes = await client.query(
       `SELECT visit_id, visit_status
