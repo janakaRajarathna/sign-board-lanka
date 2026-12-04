@@ -6,11 +6,13 @@ const dashboardController = require('../controllers/dashboardController');
 const projectController = require('../controllers/projectController');
 const siteVisitController = require('../controllers/siteVisitController');
 const budgetController = require('../controllers/budgetController');
+const designController = require('../controllers/designController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
 const { routeCsrfProtection } = require('../middleware/csrfProtection');
 const { handleSiteVisitPhotoUpload } = require('../middleware/siteVisitUpload');
+const { handleDesignUpload } = require('../middleware/designUpload');
 
 const router = express.Router();
 
@@ -37,6 +39,51 @@ router.get(
   requireAuth,
   requireRole('OWNER', 'PROJECT_MANAGER'),
   siteVisitController.getSiteVisitsPage
+);
+
+// Design Management – PM submits/resubmits, OWNER reviews/approves/requests revision, ACCOUNTS excluded
+router.get(
+  '/designs',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  designController.getDesigns
+);
+
+router.post(
+  '/designs',
+  requireAuth,
+  requireRole('PROJECT_MANAGER'),
+  handleDesignUpload,
+  routeCsrfProtection,
+  designController.postSubmitDesign
+);
+
+router.get(
+  '/designs/:designId',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  designController.getDesignDetails
+);
+
+router.get(
+  '/designs/:designId/file',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  designController.getDesignFile
+);
+
+router.post(
+  '/designs/:designId/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  designController.postApproveDesign
+);
+
+router.post(
+  '/designs/:designId/request-revision',
+  requireAuth,
+  requireRole('OWNER'),
+  designController.postRequestDesignRevision
 );
 
 // Budgets – Phase 1 listing/detail & Phase 2 preparation/submission/review

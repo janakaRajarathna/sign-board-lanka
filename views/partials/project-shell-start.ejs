@@ -8,6 +8,7 @@
   var dashActive = currentPath === 'dashboard';
   var projectsActive = currentPath === 'projects' || currentPath === 'projects-detail';
   var siteVisitsActive = currentPath === 'site-visits';
+  var designsActive = currentPath === 'designs' || currentPath === 'designs-detail';
   var budgetsActive = currentPath === 'budgets' || currentPath === 'budgets-detail';
 %>
 <body class="bg-surface font-body-md text-on-surface antialiased">
@@ -53,6 +54,12 @@
            <% if (siteVisitsActive) { %>aria-current="page"<% } %>>
           <span class="material-symbols-outlined text-[18px]">location_on</span>
           <span class="font-body-md text-body-md">Site Visits</span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= designsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/designs"
+           <% if (designsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">architecture</span>
+          <span class="font-body-md text-body-md">Designs</span>
         </a>
         <% } %>
         <% if (isOwner || isAccounts) { %>

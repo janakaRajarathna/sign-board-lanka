@@ -1,0 +1,346 @@
+<%
+  var d = data || {};
+  var designs = Array.isArray(d.designs) ? d.designs : [];
+  var pagination = d.pagination || { page: 1, pageSize: 10, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', status: '' };
+  var assignedProjects = typeof pmProjects !== 'undefined' && Array.isArray(pmProjects) ? pmProjects : [];
+  var submittableProjects = assignedProjects.filter(function(p) { return p.canSubmit; });
+  var errMsg = typeof designError !== 'undefined' ? designError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var isOwner = user && user.role === 'OWNER';
+  var isPm = user && user.role === 'PROJECT_MANAGER';
+  var pageTitle = 'Design Management';
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+  var pageSize = Number(pagination.pageSize) || 10;
+  var showFrom = totalCount === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+  var showTo = Math.min(currentPage * pageSize, totalCount);
+
+  function approvalBadge(status) {
+    if (status === 'APPROVED') return 'bg-secondary-container text-on-secondary-container';
+    if (status === 'PENDING') return 'bg-primary-container text-on-primary-container';
+    if (status === 'REJECTED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container-high text-on-surface-variant';
+  }
+
+  function formatBytes(bytes) {
+    if (bytes == null || isNaN(Number(bytes))) return '—';
+    var num = Number(bytes);
+    if (num < 1024) return num + ' B';
+    if (num < 1024 * 1024) return (num / 1024).toFixed(1) + ' KB';
+    return (num / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function fmtDate(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+
+  function buildQuery(overrides) {
+    var q = {};
+    if (filters.search) q.search = filters.search;
+    if (filters.status) q.status = filters.status;
+    if (currentPage) q.page = currentPage;
+    Object.assign(q, overrides);
+    var parts = [];
+    Object.keys(q).forEach(function(k) {
+      if (q[k] !== '' && q[k] != null) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(q[k]));
+      }
+    });
+    return parts.length > 0 ? '?' + parts.join('&') : '';
+  }
+%>
+<%- include('../partials/head-theme', { title: pageTitle }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'designs' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- PAGE HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight"><%= pageTitle %></h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        <% if (isOwner) { %>
+          Review pending design submissions, inspect files, approve designs to advance Stage 3 to Stage 4, or request revisions.
+        <% } else { %>
+          Submit design files for your assigned active projects, track review status, and resubmit revised versions.
+        <% } %>
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+  <div class="bg-secondary-container/40 border border-secondary/30 px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
+    <%= flash %>
+  </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+  <div class="bg-error-container border border-error/40 px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container">
+    <%= errMsg %>
+  </div>
+  <% } %>
+
+  <!-- PM ASSIGNED PROJECTS & SUBMISSION FORM -->
+  <% if (isPm) { %>
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs border-b border-outline-variant/30 pb-space-sm">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Submit Design Version</h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant">
+        Allowed: PDF, PNG, JPG, JPEG, AI (max 10 MB)
+      </span>
+    </div>
+
+    <% if (submittableProjects.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        No assigned active projects are currently eligible for a new design submission (projects with a pending or approved design cannot accept new uploads).
+      </p>
+    <% } else { %>
+      <form method="POST" action="/designs" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-12 gap-space-sm items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div class="md:col-span-4 flex flex-col gap-1">
+          <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="submit-project-id">Assigned Active Project</label>
+          <select id="submit-project-id" name="projectId" required class="h-9 px-2 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary">
+            <option value="">Select project…</option>
+            <% submittableProjects.forEach(function(proj) { %>
+              <option value="<%= proj.projectId %>" <%= String(fValues.projectId || '') === String(proj.projectId) ? 'selected' : '' %>>
+                <%= proj.projectCode %> — <%= proj.projectName %> (v<%= proj.nextVersionNumber %>)
+              </option>
+            <% }); %>
+          </select>
+          <% if (fErrors.projectId) { %>
+            <span class="font-body-sm text-label-sm text-error"><%= fErrors.projectId %></span>
+          <% } %>
+        </div>
+
+        <div class="md:col-span-3 flex flex-col gap-1">
+          <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="submit-design-file">Design File</label>
+          <input
+            id="submit-design-file"
+            type="file"
+            name="designFile"
+            accept=".pdf,.png,.jpg,.jpeg,.ai"
+            required
+            class="h-9 px-2 py-1 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface file:mr-2 file:border-0 file:bg-surface-container-high file:px-2 file:py-0.5 file:text-label-sm file:text-on-surface focus:outline-none focus:border-primary"
+          >
+          <% if (fErrors.designFile) { %>
+            <span class="font-body-sm text-label-sm text-error"><%= fErrors.designFile %></span>
+          <% } %>
+        </div>
+
+        <div class="md:col-span-3 flex flex-col gap-1">
+          <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="submit-design-notes">Design Notes (Optional)</label>
+          <input
+            id="submit-design-notes"
+            type="text"
+            name="designNotes"
+            value="<%= fValues.designNotes || '' %>"
+            maxlength="2000"
+            placeholder="Dimensions, material specs, or revision summary…"
+            class="h-9 px-3 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary"
+          >
+          <% if (fErrors.designNotes) { %>
+            <span class="font-body-sm text-label-sm text-error"><%= fErrors.designNotes %></span>
+          <% } %>
+        </div>
+
+        <div class="md:col-span-2">
+          <button type="submit" class="w-full h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors cursor-pointer">
+            Submit Design
+          </button>
+        </div>
+      </form>
+    <% } %>
+
+    <% if (assignedProjects.length > 0) { %>
+    <div class="pt-space-sm border-t border-outline-variant/20">
+      <h3 class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-space-xs">My Assigned Active Projects</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-sm">
+        <% assignedProjects.forEach(function(proj) { %>
+        <div class="bg-surface-container-low border border-outline-variant/30 p-space-sm flex flex-col justify-between gap-2">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-code-tabular text-label-sm text-primary font-semibold"><%= proj.projectCode %></span>
+              <span class="inline-flex items-center px-2 py-0.5 font-label-sm text-label-sm <%= approvalBadge(proj.latestApprovalStatus) %>">
+                <%= proj.latestStatusLabel %>
+              </span>
+            </div>
+            <div class="font-body-md text-body-md text-on-surface font-medium mt-1 truncate"><%= proj.projectName %></div>
+            <div class="font-body-sm text-body-sm text-on-surface-variant truncate"><%= proj.customerName %> · Stg <%= proj.stageOrder %>: <%= proj.stageName %></div>
+            <% if (proj.latestApprovalStatus === 'REJECTED' && proj.latestRevisionReason) { %>
+              <div class="mt-1.5 text-label-sm text-on-error-container bg-error-container/50 px-2 py-1">
+                Revision: <%= proj.latestRevisionReason %>
+              </div>
+            <% } %>
+          </div>
+          <div class="flex items-center justify-between pt-1 border-t border-outline-variant/20 text-label-sm">
+            <span class="font-code-tabular text-on-surface-variant">
+              <%= proj.latestVersionNumber ? 'Latest: v' + proj.latestVersionNumber : 'No submissions yet' %>
+            </span>
+            <% if (proj.latestDesignId) { %>
+              <a href="/designs/<%= proj.latestDesignId %>" class="text-primary hover:underline font-label-sm">View Latest</a>
+            <% } %>
+          </div>
+        </div>
+        <% }); %>
+      </div>
+    </div>
+    <% } %>
+  </div>
+  <% } %>
+
+  <!-- FILTER BAR -->
+  <form method="GET" action="/designs" class="bg-surface-container-lowest border border-outline-variant/30 p-space-md flex flex-col sm:flex-row flex-wrap items-end gap-space-sm">
+    <div class="flex flex-col gap-1 flex-1 min-w-[220px]">
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="design-search">Search</label>
+      <div class="relative">
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-outline text-[16px]">search</span>
+        <input
+          id="design-search"
+          type="text"
+          name="search"
+          value="<%= filters.search %>"
+          placeholder="Project code, project name, customer, or filename…"
+          maxlength="200"
+          class="w-full h-9 pl-8 pr-3 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+        >
+      </div>
+    </div>
+    <div class="flex flex-col gap-1 min-w-[180px]">
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="design-status">Review Status</label>
+      <select id="design-status" name="status" class="h-9 px-2 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary">
+        <option value="">All Statuses</option>
+        <option value="PENDING" <%= filters.status === 'PENDING' ? 'selected' : '' %>>Pending Review</option>
+        <option value="REJECTED" <%= filters.status === 'REJECTED' ? 'selected' : '' %>>Revision Requested</option>
+        <option value="APPROVED" <%= filters.status === 'APPROVED' ? 'selected' : '' %>>Approved</option>
+      </select>
+    </div>
+    <div class="flex items-center gap-space-xs">
+      <button type="submit" class="h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors cursor-pointer">
+        Filter
+      </button>
+      <% if (filters.search || filters.status) { %>
+        <a href="/designs" class="h-9 px-3 inline-flex items-center bg-surface-container-high hover:bg-surface-container text-on-surface-variant font-label-md text-label-md border border-outline-variant/40 transition-colors">
+          Reset
+        </a>
+      <% } %>
+    </div>
+  </form>
+
+  <!-- DESIGN VERSIONS TABLE -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">
+        <%= isOwner ? 'Design Review Queue & Submissions' : 'Submitted Design Versions' %>
+      </h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant">
+        Showing <%= showFrom %>–<%= showTo %> of <%= totalCount %>
+      </span>
+    </div>
+
+    <% if (designs.length === 0) { %>
+      <div class="p-space-lg text-center space-y-2">
+        <span class="material-symbols-outlined text-[36px] text-outline">architecture</span>
+        <p class="font-body-md text-body-md text-on-surface-variant">
+          <% if (filters.search || filters.status) { %>
+            No design submissions match the active filters.
+          <% } else { %>
+            No design submissions have been recorded yet.
+          <% } %>
+        </p>
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Version</th>
+              <th class="px-space-md py-2.5">File</th>
+              <th class="px-space-md py-2.5">Status</th>
+              <th class="px-space-md py-2.5">Submitted</th>
+              <th class="px-space-md py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20 font-body-sm text-body-sm">
+            <% designs.forEach(function(item) { %>
+            <tr class="hover:bg-surface-container/40 transition-colors">
+              <td class="px-space-md py-3">
+                <div class="font-code-tabular text-label-sm text-primary font-semibold"><%= item.projectCode %></div>
+                <div class="text-on-surface font-medium"><%= item.projectName %></div>
+                <div class="text-on-surface-variant text-label-sm"><%= item.customerName %> · Stg <%= item.stageOrder %></div>
+              </td>
+              <td class="px-space-md py-3 font-code-tabular">
+                <span class="px-2 py-0.5 bg-surface-container-high text-on-surface">v<%= item.versionNumber %></span>
+              </td>
+              <td class="px-space-md py-3">
+                <div class="text-on-surface truncate max-w-[200px]" title="<%= item.originalFilename || '' %>"><%= item.originalFilename || '—' %></div>
+                <div class="font-code-tabular text-label-sm text-on-surface-variant"><%= formatBytes(item.fileSize) %></div>
+              </td>
+              <td class="px-space-md py-3">
+                <span class="inline-flex items-center px-2.5 py-0.5 font-label-sm text-label-sm <%= approvalBadge(item.approvalStatus) %>">
+                  <%= item.statusLabel %>
+                </span>
+                <% if (item.approvalStatus === 'REJECTED' && item.revisionReason) { %>
+                  <div class="text-label-sm text-error mt-1 max-w-[220px] truncate" title="<%= item.revisionReason %>">
+                    <%= item.revisionReason %>
+                  </div>
+                <% } %>
+              </td>
+              <td class="px-space-md py-3">
+                <div class="text-on-surface"><%= item.createdByName %></div>
+                <div class="font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDate(item.createdAt) %></div>
+              </td>
+              <td class="px-space-md py-3 text-right whitespace-nowrap space-x-2">
+                <% if (item.hasDownloadableFile) { %>
+                  <a href="/designs/<%= item.designId %>/file?download=1" class="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-container-high hover:bg-surface-container text-on-surface font-label-sm text-label-sm border border-outline-variant/40 transition-colors">
+                    Download
+                  </a>
+                <% } %>
+                <a href="/designs/<%= item.designId %>" class="inline-flex items-center gap-1 px-2.5 py-1 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm text-label-sm transition-colors">
+                  <%= isOwner && item.approvalStatus === 'PENDING' ? 'Review' : 'View Details' %>
+                </a>
+              </td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+
+    <% if (totalPages > 1) { %>
+    <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex items-center justify-between">
+      <div class="font-code-tabular text-label-sm text-on-surface-variant">
+        Page <%= currentPage %> of <%= totalPages %>
+      </div>
+      <div class="flex items-center gap-2">
+        <% if (currentPage > 1) { %>
+          <a href="/designs<%= buildQuery({ page: currentPage - 1 }) %>" class="px-3 py-1 bg-surface-container-high hover:bg-surface-container text-on-surface font-label-sm border border-outline-variant/40">Previous</a>
+        <% } %>
+        <% if (currentPage < totalPages) { %>
+          <a href="/designs<%= buildQuery({ page: currentPage + 1 }) %>" class="px-3 py-1 bg-surface-container-high hover:bg-surface-container text-on-surface font-label-sm border border-outline-variant/40">Next</a>
+        <% } %>
+      </div>
+    </div>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>
