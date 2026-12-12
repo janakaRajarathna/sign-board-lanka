@@ -1,0 +1,308 @@
+<%
+  var q = quotation || {};
+  var items = Array.isArray(q.items) ? q.items : [];
+  var history = Array.isArray(q.history) ? q.history : [];
+  var errMsg = typeof quotationError !== 'undefined' ? quotationError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var editId = typeof editingItemId !== 'undefined' ? editingItemId : null;
+  var isOwner = user && user.role === 'OWNER';
+  var isDraft = q.quotationStatus === 'DRAFT';
+
+  function formatMoney(val) {
+    return (q.currencyCode || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+%>
+<%- include('../partials/head-theme', { title: (q.quotationNumber || ('Quotation #' + q.quotationId)) }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'quotations-detail' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <a href="/quotations" class="font-label-sm text-label-sm text-primary hover:underline">&larr; Back to Quotations</a>
+      <div class="flex items-center gap-space-sm flex-wrap mt-1">
+        <h1 class="font-headline-md text-headline-md text-on-surface">
+          <%= q.quotationNumber || ('Legacy Quotation #' + q.quotationId) %> (v<%= q.versionNumber %>)
+        </h1>
+        <span class="px-2.5 py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase">
+          <%= q.quotationStatus %>
+        </span>
+      </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        <%= q.projectCode %> — <%= q.projectName %> (<%= q.customerName %>) · Linked Budget v<%= q.budgetVersionNumber %> (<%= q.budgetApprovalStatus %>)
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <% if (q.revisionReason) { %>
+    <div class="px-space-md py-space-sm bg-error-container/50 text-on-error-container border border-error/40 font-body-sm">
+      <strong>Owner Revision Reason:</strong> <%= q.revisionReason %>
+    </div>
+  <% } %>
+
+  <% if (q.customerRejectionReason) { %>
+    <div class="px-space-md py-space-sm bg-surface-container-high border border-outline-variant/50 font-body-sm text-on-surface">
+      <strong>Customer Rejection Note:</strong> <%= q.customerRejectionReason %>
+    </div>
+  <% } %>
+
+  <% if (q.quotationStatus === 'REJECTED' && q.newerApprovedBudget && !q.hasActiveSuccessor) { %>
+    <div class="px-space-md py-space-sm bg-primary-container/30 border border-primary/40 font-body-sm text-on-surface">
+      A newer Owner-approved budget (v<%= q.newerApprovedBudget.versionNumber %>) exists for this project. Creating a revision will default to Budget v<%= q.newerApprovedBudget.versionNumber %>.
+    </div>
+  <% } %>
+
+  <!-- SUMMARY & TOTALS -->
+  <div class="grid grid-cols-1 md:grid-cols-4 gap-space-md">
+    <div class="p-space-sm bg-surface-container-low border border-outline-variant/30">
+      <div class="font-label-sm text-outline uppercase">Quotation Date</div>
+      <div class="font-code-tabular text-body-lg text-on-surface mt-1"><%= q.quotationDate %></div>
+    </div>
+    <div class="p-space-sm bg-surface-container-low border border-outline-variant/30">
+      <div class="font-label-sm text-outline uppercase">Subtotal</div>
+      <div class="font-code-tabular text-body-lg text-on-surface mt-1"><%= formatMoney(q.subtotal) %></div>
+    </div>
+    <div class="p-space-sm bg-surface-container-low border border-outline-variant/30">
+      <div class="font-label-sm text-outline uppercase">
+        Tax <%= q.taxEnabled ? ('(' + (q.taxName || 'Tax') + ' ' + q.taxRate + '%)') : '(Disabled)' %>
+      </div>
+      <div class="font-code-tabular text-body-lg text-on-surface mt-1"><%= formatMoney(q.taxAmount) %></div>
+    </div>
+    <div class="p-space-sm bg-surface-container-low border border-outline-variant/30">
+      <div class="font-label-sm text-outline uppercase">Total Amount</div>
+      <div class="font-code-tabular text-body-lg text-primary font-semibold mt-1"><%= formatMoney(q.totalAmount) %></div>
+    </div>
+  </div>
+
+  <!-- DRAFT HEADER EDIT & IMPORT -->
+  <% if (isDraft) { %>
+    <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+      <div class="flex flex-wrap items-center justify-between gap-space-sm">
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Draft Header &amp; Budget Import</h2>
+        <form action="/quotations/<%= q.quotationId %>/import-budget-items" method="POST">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md cursor-pointer">
+            Import from Approved Budget
+          </button>
+        </form>
+      </div>
+
+      <form action="/quotations/<%= q.quotationId %>/header" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-space-md items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div>
+          <label for="quotationDate" class="block font-label-md text-on-surface mb-1">Quotation Date</label>
+          <input id="quotationDate" name="quotationDate" type="date" value="<%= fValues.quotationDate || q.quotationDate %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface" required>
+        </div>
+        <div>
+          <label for="validUntil" class="block font-label-md text-on-surface mb-1">Valid Until</label>
+          <input id="validUntil" name="validUntil" type="date" value="<%= fValues.validUntil !== undefined ? fValues.validUntil : (q.validUntil || '') %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <label for="quotationNotes" class="block font-label-md text-on-surface mb-1">Notes</label>
+          <input id="quotationNotes" name="quotationNotes" type="text" maxlength="2000" value="<%= fValues.quotationNotes !== undefined ? fValues.quotationNotes : (q.quotationNotes || '') %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <button type="submit" class="w-full h-10 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md cursor-pointer">Save Header</button>
+        </div>
+      </form>
+    </div>
+  <% } %>
+
+  <!-- LINE ITEMS -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Quotation Line Items</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-outline-variant/30 bg-surface-container">
+            <th class="px-space-md py-2 font-label-sm uppercase text-outline">Item</th>
+            <th class="px-space-md py-2 font-label-sm uppercase text-outline text-right">Qty</th>
+            <th class="px-space-md py-2 font-label-sm uppercase text-outline text-right">Unit Price</th>
+            <th class="px-space-md py-2 font-label-sm uppercase text-outline text-right">Line Total</th>
+            <% if (isDraft) { %><th class="px-space-md py-2 font-label-sm uppercase text-outline text-right">Actions</th><% } %>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-outline-variant/20">
+          <% if (items.length === 0) { %>
+            <tr><td colspan="<%= isDraft ? 5 : 4 %>" class="px-space-md py-3 text-on-surface-variant font-body-sm">No line items added yet.</td></tr>
+          <% } else { %>
+            <% items.forEach(function(it) { %>
+              <% if (isDraft && editId === it.quotationItemId) { %>
+                <tr>
+                  <td colspan="5" class="p-space-sm bg-surface-container">
+                    <form action="/quotations/<%= q.quotationId %>/items/<%= it.quotationItemId %>/edit" method="POST" class="grid grid-cols-1 md:grid-cols-5 gap-2 items-center">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="text" name="itemName" value="<%= it.itemName %>" required class="h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+                      <input type="text" name="description" value="<%= it.description || '' %>" placeholder="Description" class="h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+                      <input type="number" name="quantity" step="0.01" min="0.01" value="<%= it.quantity %>" required class="h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+                      <input type="number" name="unitPrice" step="0.01" min="0" value="<%= it.unitPrice %>" required class="h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+                      <div class="flex gap-2 justify-end">
+                        <button type="submit" class="px-3 py-1 bg-primary-container text-on-primary-container font-label-sm cursor-pointer">Save</button>
+                        <a href="/quotations/<%= q.quotationId %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm">Cancel</a>
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              <% } else { %>
+                <tr>
+                  <td class="px-space-md py-2.5 text-on-surface font-body-sm">
+                    <div class="font-semibold"><%= it.itemName %></div>
+                    <% if (it.description) { %><div class="text-on-surface-variant"><%= it.description %></div><% } %>
+                  </td>
+                  <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-right"><%= it.quantity %></td>
+                  <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-right"><%= formatMoney(it.unitPrice) %></td>
+                  <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-right"><%= formatMoney(it.totalPrice) %></td>
+                  <% if (isDraft) { %>
+                    <td class="px-space-md py-2.5 text-right">
+                      <div class="inline-flex gap-2">
+                        <a href="/quotations/<%= q.quotationId %>?editItem=<%= it.quotationItemId %>" class="px-2.5 py-1 bg-surface-container-high text-on-surface font-label-sm">Edit</a>
+                        <form action="/quotations/<%= q.quotationId %>/items/<%= it.quotationItemId %>/delete" method="POST" class="inline">
+                          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                          <button type="submit" class="px-2.5 py-1 bg-error-container text-on-error-container font-label-sm cursor-pointer">Remove</button>
+                        </form>
+                      </div>
+                    </td>
+                  <% } %>
+                </tr>
+              <% } %>
+            <% }); %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if (isDraft) { %>
+      <form action="/quotations/<%= q.quotationId %>/items" method="POST" class="grid grid-cols-1 md:grid-cols-5 gap-space-sm pt-space-sm border-t border-outline-variant/30 items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div>
+          <label for="newItemName" class="block font-label-sm text-on-surface mb-1">Item Name</label>
+          <input id="newItemName" name="itemName" type="text" maxlength="150" required class="w-full h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <label for="newItemDesc" class="block font-label-sm text-on-surface mb-1">Description</label>
+          <input id="newItemDesc" name="description" type="text" maxlength="2000" class="w-full h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <label for="newItemQty" class="block font-label-sm text-on-surface mb-1">Quantity</label>
+          <input id="newItemQty" name="quantity" type="number" step="0.01" min="0.01" required class="w-full h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <label for="newItemPrice" class="block font-label-sm text-on-surface mb-1">Unit Price</label>
+          <input id="newItemPrice" name="unitPrice" type="number" step="0.01" min="0" required class="w-full h-9 px-2 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <button type="submit" class="w-full h-9 px-4 bg-primary-container text-on-primary-container font-label-md cursor-pointer">Add Item</button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- WORKFLOW ACTIONS -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md flex flex-wrap gap-space-md items-end">
+    <% if (q.quotationStatus === 'DRAFT') { %>
+      <form action="/quotations/<%= q.quotationId %>/submit" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="px-5 py-2.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-lg cursor-pointer">
+          Submit for Owner Approval
+        </button>
+      </form>
+    <% } %>
+
+    <% if (q.quotationStatus === 'PENDING' && isOwner) { %>
+      <form action="/quotations/<%= q.quotationId %>/approve" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="px-5 py-2.5 bg-secondary-container text-on-secondary-container font-label-lg cursor-pointer">
+          Approve Quotation
+        </button>
+      </form>
+      <form action="/quotations/<%= q.quotationId %>/request-revision" method="POST" class="flex flex-wrap gap-2 items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div>
+          <label for="revisionReason" class="block font-label-sm text-on-surface mb-1">Mandatory Revision Reason</label>
+          <input id="revisionReason" name="revisionReason" type="text" maxlength="2000" required placeholder="Reason for revision" class="h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface min-w-[260px]">
+        </div>
+        <button type="submit" class="h-10 px-4 bg-error-container text-on-error-container font-label-lg cursor-pointer">
+          Request Revision
+        </button>
+      </form>
+    <% } %>
+
+    <% if (q.quotationStatus === 'APPROVED') { %>
+      <form action="/quotations/<%= q.quotationId %>/send" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="px-5 py-2.5 bg-primary-container text-on-primary-container font-label-lg cursor-pointer">
+          Mark Sent to Customer
+        </button>
+      </form>
+    <% } %>
+
+    <% if (q.quotationStatus === 'SENT') { %>
+      <form action="/quotations/<%= q.quotationId %>/accept" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button type="submit" class="px-5 py-2.5 bg-secondary-container text-on-secondary-container font-label-lg cursor-pointer">
+          Record Customer Acceptance
+        </button>
+      </form>
+      <form action="/quotations/<%= q.quotationId %>/reject" method="POST" class="flex flex-wrap gap-2 items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div>
+          <label for="customerRejectionReason" class="block font-label-sm text-on-surface mb-1">Customer Rejection Note (Optional)</label>
+          <input id="customerRejectionReason" name="customerRejectionReason" type="text" maxlength="2000" placeholder="Optional customer feedback" class="h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface min-w-[260px]">
+        </div>
+        <button type="submit" class="h-10 px-4 bg-error-container text-on-error-container font-label-lg cursor-pointer">
+          Record Customer Rejection
+        </button>
+      </form>
+    <% } %>
+
+    <% if (q.quotationStatus === 'REJECTED' && !q.hasActiveSuccessor) { %>
+      <form action="/quotations/<%= q.quotationId %>/revise" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <% if (q.newerApprovedBudget) { %>
+          <input type="hidden" name="budgetId" value="<%= q.newerApprovedBudget.budgetId %>">
+        <% } %>
+        <button type="submit" class="px-5 py-2.5 bg-primary-container text-on-primary-container font-label-lg cursor-pointer">
+          Create New Quotation Version (v<%= q.versionNumber + 1 %>)
+        </button>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- HISTORY -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface mb-space-sm">Quotation History</h2>
+    <% if (history.length === 0) { %>
+      <p class="font-body-sm text-on-surface-variant">No history entries recorded.</p>
+    <% } else { %>
+      <div class="space-y-2">
+        <% history.forEach(function(h) { %>
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 font-body-sm">
+            <div class="flex justify-between gap-2">
+              <span class="font-semibold text-on-surface"><%= h.actionType %></span>
+              <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= h.changedByName || ('User #' + h.changedBy) %> · <%= h.changedAt %></span>
+            </div>
+            <% if (h.reason) { %><div class="text-on-surface-variant mt-1">Reason: <%= h.reason %></div><% } %>
+          </div>
+        <% }); %>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

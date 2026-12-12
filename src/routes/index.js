@@ -7,6 +7,8 @@ const projectController = require('../controllers/projectController');
 const siteVisitController = require('../controllers/siteVisitController');
 const budgetController = require('../controllers/budgetController');
 const designController = require('../controllers/designController');
+const financeSettingsController = require('../controllers/financeSettingsController');
+const quotationController = require('../controllers/quotationController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
@@ -148,6 +150,127 @@ router.post(
   requireAuth,
   requireRole('OWNER'),
   budgetController.postRequestBudgetRevision
+);
+
+// Finance Foundations – Finance Settings (OWNER: view/edit; ACCOUNTS: read-only; PM: excluded)
+router.get(
+  '/finance/settings',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  financeSettingsController.getFinanceSettings
+);
+
+router.post(
+  '/finance/settings',
+  requireAuth,
+  requireRole('OWNER'),
+  financeSettingsController.postSaveFinanceSettings
+);
+
+// Quotations – OWNER & ACCOUNTS prepare/send/accept/revise; OWNER-only approve/request-revision; PM excluded
+router.get(
+  '/quotations',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.getQuotations
+);
+
+router.post(
+  '/quotations',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postCreateQuotation
+);
+
+router.get(
+  '/quotations/:quotationId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.getQuotationDetails
+);
+
+router.post(
+  '/quotations/:quotationId/header',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postUpdateQuotationHeader
+);
+
+router.post(
+  '/quotations/:quotationId/import-budget-items',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postImportBudgetItems
+);
+
+router.post(
+  '/quotations/:quotationId/items',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postAddQuotationItem
+);
+
+router.post(
+  '/quotations/:quotationId/items/:itemId/edit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postUpdateQuotationItem
+);
+
+router.post(
+  '/quotations/:quotationId/items/:itemId/delete',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postDeleteQuotationItem
+);
+
+router.post(
+  '/quotations/:quotationId/submit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postSubmitQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  quotationController.postApproveQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/request-revision',
+  requireAuth,
+  requireRole('OWNER'),
+  quotationController.postRequestQuotationRevision
+);
+
+router.post(
+  '/quotations/:quotationId/send',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postSendQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/accept',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postAcceptQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/reject',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postRejectQuotationByCustomer
+);
+
+router.post(
+  '/quotations/:quotationId/revise',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postCreateRevision
 );
 
 // New project registration form & supporting OWNER-only endpoints (registered BEFORE /projects/:projectId)

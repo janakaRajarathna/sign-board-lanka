@@ -1,0 +1,199 @@
+<%
+  var d = data || {};
+  var quotations = Array.isArray(d.quotations) ? d.quotations : [];
+  var pagination = d.pagination || { page: 1, pageSize: 10, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', status: '' };
+  var eligible = typeof eligibleBudgets !== 'undefined' && Array.isArray(eligibleBudgets) ? eligibleBudgets : [];
+  var errMsg = typeof quotationError !== 'undefined' ? quotationError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+
+  function statusBadge(status) {
+    if (status === 'ACCEPTED') return 'bg-secondary-container text-on-secondary-container';
+    if (status === 'APPROVED' || status === 'SENT' || status === 'PENDING') return 'bg-primary-container text-on-primary-container';
+    if (status === 'REJECTED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container-high text-on-surface-variant';
+  }
+
+  function formatMoney(currency, val) {
+    return (currency || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Quotation Management' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'quotations' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quotation Management</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Prepare customer quotations from Owner-approved budgets, route for Owner approval, and track acceptance.
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm text-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <!-- CREATE DRAFT QUOTATION -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface mb-space-sm">Create Draft Quotation</h2>
+    <% if (eligible.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        No Stage 4 projects with an Owner-approved budget are currently awaiting a new quotation.
+      </p>
+    <% } else { %>
+      <form action="/quotations" method="POST" class="grid grid-cols-1 md:grid-cols-4 gap-space-md items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="md:col-span-2">
+          <label for="budgetSelect" class="block font-label-md text-label-md text-on-surface mb-1">Approved Budget / Project</label>
+          <select
+            id="budgetSelect"
+            name="budgetId"
+            onchange="syncProjectFromBudget(this)"
+            class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface"
+            required
+          >
+            <option value="">Select approved budget...</option>
+            <% eligible.forEach(function(b) { %>
+              <option
+                value="<%= b.budgetId %>"
+                data-project-id="<%= b.projectId %>"
+                <%= String(fValues.budgetId || '') === String(b.budgetId) ? 'selected' : '' %>
+              >
+                <%= b.projectCode %> — <%= b.projectName %> (<%= b.customerName %>, Budget v<%= b.budgetVersionNumber %>)
+              </option>
+            <% }); %>
+          </select>
+          <input type="hidden" id="projectIdInput" name="projectId" value="<%= fValues.projectId || '' %>">
+          <% if (fErrors.budgetId || fErrors.projectId) { %>
+            <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.budgetId || fErrors.projectId %></p>
+          <% } %>
+        </div>
+        <div>
+          <label for="quotationDate" class="block font-label-md text-label-md text-on-surface mb-1">Quotation Date</label>
+          <input id="quotationDate" name="quotationDate" type="date" value="<%= fValues.quotationDate || '' %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+          <% if (fErrors.quotationDate) { %>
+            <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.quotationDate %></p>
+          <% } %>
+        </div>
+        <div>
+          <label for="validUntil" class="block font-label-md text-label-md text-on-surface mb-1">Valid Until (Optional)</label>
+          <input id="validUntil" name="validUntil" type="date" value="<%= fValues.validUntil || '' %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+          <% if (fErrors.validUntil) { %>
+            <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.validUntil %></p>
+          <% } %>
+        </div>
+        <div class="md:col-span-3">
+          <label for="quotationNotes" class="block font-label-md text-label-md text-on-surface mb-1">Notes (Optional)</label>
+          <input id="quotationNotes" name="quotationNotes" type="text" maxlength="2000" value="<%= fValues.quotationNotes || '' %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+        </div>
+        <div>
+          <button type="submit" class="w-full h-10 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-lg text-label-lg cursor-pointer">
+            Create Draft
+          </button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- FILTERS -->
+  <form method="GET" action="/quotations" class="flex flex-wrap gap-space-sm items-center bg-surface-container-low border border-outline-variant/30 p-space-sm">
+    <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search number, project, customer..." class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface flex-1 min-w-[200px]">
+    <select name="status" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+      <option value="">All Statuses</option>
+      <% ['DRAFT', 'PENDING', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED'].forEach(function(st) { %>
+        <option value="<%= st %>" <%= filters.status === st ? 'selected' : '' %>><%= st %></option>
+      <% }); %>
+    </select>
+    <button type="submit" class="h-9 px-4 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md cursor-pointer">Filter</button>
+  </form>
+
+  <!-- LIST -->
+  <div class="bg-surface-container-low border border-outline-variant/30 overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-outline-variant/30 bg-surface-container">
+          <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Quotation</th>
+          <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Project / Customer</th>
+          <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Version</th>
+          <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Status</th>
+          <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline text-right">Total</th>
+          <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline text-right">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-outline-variant/20">
+        <% if (quotations.length === 0) { %>
+          <tr><td colspan="6" class="px-space-md py-space-md text-on-surface-variant font-body-sm">No quotations found.</td></tr>
+        <% } else { %>
+          <% quotations.forEach(function(q) { %>
+            <tr class="hover:bg-surface-container/50">
+              <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-on-surface">
+                <%= q.quotationNumber || ('Legacy #' + q.quotationId) %>
+                <div class="text-label-sm text-on-surface-variant"><%= q.quotationDate %></div>
+              </td>
+              <td class="px-space-md py-2.5 font-body-sm text-on-surface">
+                <div class="font-semibold"><%= q.projectCode %> — <%= q.projectName %></div>
+                <div class="text-on-surface-variant"><%= q.customerName %></div>
+              </td>
+              <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-on-surface">v<%= q.versionNumber %> (Budget v<%= q.budgetVersionNumber %>)</td>
+              <td class="px-space-md py-2.5">
+                <span class="px-2 py-0.5 font-label-sm text-label-sm uppercase <%= statusBadge(q.quotationStatus) %>"><%= q.quotationStatus %></span>
+              </td>
+              <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-on-surface text-right"><%= formatMoney(q.currencyCode, q.totalAmount) %></td>
+              <td class="px-space-md py-2.5 text-right">
+                <a href="/quotations/<%= q.quotationId %>" class="px-3 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm">Open</a>
+              </td>
+            </tr>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+
+    <% if (totalPages > 1) { %>
+      <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex items-center justify-between">
+        <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= totalCount %> total</span>
+        <div class="flex gap-2">
+          <% if (currentPage > 1) { %>
+            <a href="/quotations?page=<%= currentPage - 1 %>&search=<%= encodeURIComponent(filters.search || '') %>&status=<%= encodeURIComponent(filters.status || '') %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm">Prev</a>
+          <% } %>
+          <span class="font-code-tabular text-label-sm text-on-surface-variant">Page <%= currentPage %> / <%= totalPages %></span>
+          <% if (currentPage < totalPages) { %>
+            <a href="/quotations?page=<%= currentPage + 1 %>&search=<%= encodeURIComponent(filters.search || '') %>&status=<%= encodeURIComponent(filters.status || '') %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm">Next</a>
+          <% } %>
+        </div>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<script>
+  function syncProjectFromBudget(sel) {
+    var input = document.getElementById('projectIdInput');
+    if (!input || !sel) return;
+    var opt = sel.options[sel.selectedIndex];
+    input.value = opt && opt.dataset ? (opt.dataset.projectId || '') : '';
+  }
+  document.addEventListener('DOMContentLoaded', function() {
+    var sel = document.getElementById('budgetSelect');
+    if (sel) syncProjectFromBudget(sel);
+  });
+</script>
+
+<%- include('../partials/project-shell-end') %>

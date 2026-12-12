@@ -10,6 +10,8 @@
   var siteVisitsActive = currentPath === 'site-visits';
   var designsActive = currentPath === 'designs' || currentPath === 'designs-detail';
   var budgetsActive = currentPath === 'budgets' || currentPath === 'budgets-detail';
+  var quotationsActive = currentPath === 'quotations' || currentPath === 'quotations-detail';
+  var financeSettingsActive = currentPath === 'finance-settings';
 %>
 <body class="bg-surface font-body-md text-on-surface antialiased">
 <!-- Mobile Backdrop -->
@@ -68,6 +70,18 @@
            <% if (budgetsActive) { %>aria-current="page"<% } %>>
           <span class="material-symbols-outlined text-[18px]"><%= isAccounts ? 'account_balance_wallet' : 'calculate' %></span>
           <span class="font-body-md text-body-md"><%= isAccounts ? 'Budget Management' : 'Budgets' %></span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= quotationsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/quotations"
+           <% if (quotationsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">request_quote</span>
+          <span class="font-body-md text-body-md"><%= isAccounts ? 'Quotation Management' : 'Quotations' %></span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= financeSettingsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/finance/settings"
+           <% if (financeSettingsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">tune</span>
+          <span class="font-body-md text-body-md">Finance Settings</span>
         </a>
         <% } %>
       </nav>
