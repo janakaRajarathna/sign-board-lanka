@@ -1,0 +1,377 @@
+<%
+  var s = settings || {};
+  var h = history || { items: [], pagination: { page: 1, pageSize: 10, totalCount: 0, totalPages: 1 } };
+  var historyItems = Array.isArray(h.items) ? h.items : [];
+  var pagination = h.pagination || { page: 1, pageSize: 10, totalCount: 0, totalPages: 1 };
+  var dateFormats = Array.isArray(allowedDateFormats) ? allowedDateFormats : ['DD/MM/YYYY', 'YYYY-MM-DD', 'MM/DD/YYYY'];
+  var methodsList = Array.isArray(allowedPaymentMethods) ? allowedPaymentMethods : ['CASH', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'];
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fv = typeof formValues !== 'undefined' && formValues ? formValues : null;
+  var errMsg = typeof financeError !== 'undefined' ? financeError : null;
+  var histErrMsg = typeof historyError !== 'undefined' ? historyError : null;
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var readOnly = typeof isReadOnly !== 'undefined' ? Boolean(isReadOnly) : (user && user.role !== 'OWNER');
+
+  var currentTaxEnabled = fv ? Boolean(fv.taxEnabled) : Boolean(s.taxEnabled);
+  var currentTaxName = fv ? (fv.taxName || '') : (s.taxName || '');
+  var currentTaxRate = fv ? (fv.taxRate || '') : (s.taxRate !== null && s.taxRate !== undefined ? String(s.taxRate) : '');
+  var currentTaxEffectiveFrom = fv ? (fv.taxEffectiveFrom || '') : (s.taxEffectiveFrom || '');
+  var currentCurrencyCode = fv ? (fv.currencyCode || 'LKR') : (s.currencyCode || 'LKR');
+  var currentDateFormat = fv ? (fv.dateFormat || 'DD/MM/YYYY') : (s.dateFormat || 'DD/MM/YYYY');
+  var currentPaymentTerms = fv ? (fv.paymentTerms || '') : (s.paymentTerms || '');
+  var currentPaymentMethods = fv
+    ? (Array.isArray(fv.paymentMethods) ? fv.paymentMethods : [])
+    : (Array.isArray(s.paymentMethods) ? s.paymentMethods : ['CASH', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']);
+  var currentReason = fv ? (fv.reason || '') : '';
+
+  var METHOD_LABELS = {
+    CASH: 'Cash',
+    BANK_TRANSFER: 'Bank Transfer',
+    CHEQUE: 'Cheque',
+    OTHER: 'Other',
+  };
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ', ' + dt.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Finance Settings' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'finance-settings' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- PAGE HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <div class="flex items-center gap-space-sm flex-wrap">
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Finance Settings</h1>
+        <% if (readOnly) { %>
+          <span class="px-2.5 py-0.5 bg-surface-container-highest text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+            Read-Only (Owner Managed)
+          </span>
+        <% } else { %>
+          <span class="px-2.5 py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase tracking-wider">
+            Owner Configuration
+          </span>
+        <% } %>
+      </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Configure tax policy, default currency, date formatting, payment terms, and accepted payment methods for Finance workflows.
+      </p>
+    </div>
+    <% if (s.isConfigured) { %>
+      <div class="text-left sm:text-right font-label-sm text-label-sm text-on-surface-variant">
+        <div>Last updated: <span class="text-on-surface"><%= fmtDateTime(s.updatedAt) %></span></div>
+        <% if (s.updatedByName) { %>
+          <div>By: <span class="text-on-surface"><%= s.updatedByName %></span></div>
+        <% } %>
+      </div>
+    <% } %>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm text-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <% if (!s.isConfigured) { %>
+    <div class="px-space-md py-space-sm bg-surface-container-high border border-outline-variant/50 text-on-surface-variant font-body-sm text-body-sm">
+      Finance Settings have not been saved yet. System defaults are shown below (<span class="text-on-surface font-semibold">LKR</span>, <span class="text-on-surface font-semibold">DD/MM/YYYY</span>, tax disabled).
+    </div>
+  <% } %>
+
+  <!-- SETTINGS FORM (OWNER) OR READ-ONLY SUMMARY (ACCOUNTS) -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md lg:p-space-lg">
+    <% if (!readOnly) { %>
+      <form action="/finance/settings" method="POST" class="space-y-space-lg">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+          <div>
+            <label for="currencyCode" class="block font-label-md text-label-md text-on-surface mb-1">Currency Code (ISO 4217)</label>
+            <input
+              id="currencyCode"
+              name="currencyCode"
+              type="text"
+              maxlength="3"
+              value="<%= currentCurrencyCode %>"
+              class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-code-tabular uppercase focus:outline-none focus:border-primary"
+              required
+            >
+            <% if (fErrors.currencyCode) { %>
+              <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.currencyCode %></p>
+            <% } %>
+          </div>
+
+          <div>
+            <label for="dateFormat" class="block font-label-md text-label-md text-on-surface mb-1">Date Format</label>
+            <select
+              id="dateFormat"
+              name="dateFormat"
+              class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary"
+            >
+              <% dateFormats.forEach(function(fmt) { %>
+                <option value="<%= fmt %>" <%= currentDateFormat === fmt ? 'selected' : '' %>><%= fmt %></option>
+              <% }); %>
+            </select>
+            <% if (fErrors.dateFormat) { %>
+              <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.dateFormat %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <!-- TAX SECTION -->
+        <div class="border-t border-outline-variant/30 pt-space-md space-y-space-md">
+          <div>
+            <div class="flex items-center gap-space-sm">
+              <input
+                id="taxEnabled"
+                name="taxEnabled"
+                type="checkbox"
+                value="true"
+                <%= currentTaxEnabled ? 'checked' : '' %>
+                class="h-4 w-4 accent-primary"
+              >
+              <label for="taxEnabled" class="font-label-lg text-label-lg text-on-surface">Enable Tax on Finance Documents</label>
+            </div>
+            <% if (fErrors.taxEnabled) { %>
+              <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.taxEnabled %></p>
+            <% } %>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+            <div>
+              <label for="taxName" class="block font-label-md text-label-md text-on-surface mb-1">Tax Name</label>
+              <input
+                id="taxName"
+                name="taxName"
+                type="text"
+                maxlength="50"
+                placeholder="e.g. VAT"
+                value="<%= currentTaxName %>"
+                class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary"
+              >
+              <% if (fErrors.taxName) { %>
+                <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.taxName %></p>
+              <% } %>
+            </div>
+
+            <div>
+              <label for="taxRate" class="block font-label-md text-label-md text-on-surface mb-1">Tax Rate (%)</label>
+              <input
+                id="taxRate"
+                name="taxRate"
+                type="number"
+                step="0.0001"
+                min="0"
+                max="100"
+                placeholder="e.g. 18"
+                value="<%= currentTaxRate %>"
+                class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-code-tabular focus:outline-none focus:border-primary"
+              >
+              <% if (fErrors.taxRate) { %>
+                <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.taxRate %></p>
+              <% } %>
+            </div>
+
+            <div>
+              <label for="taxEffectiveFrom" class="block font-label-md text-label-md text-on-surface mb-1">Tax Effective From</label>
+              <input
+                id="taxEffectiveFrom"
+                name="taxEffectiveFrom"
+                type="date"
+                value="<%= currentTaxEffectiveFrom %>"
+                class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-code-tabular focus:outline-none focus:border-primary"
+              >
+              <% if (fErrors.taxEffectiveFrom) { %>
+                <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.taxEffectiveFrom %></p>
+              <% } %>
+            </div>
+          </div>
+        </div>
+
+        <!-- PAYMENT METHODS & TERMS -->
+        <div class="border-t border-outline-variant/30 pt-space-md space-y-space-md">
+          <div>
+            <span class="block font-label-md text-label-md text-on-surface mb-2">Accepted Payment Methods</span>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-space-sm">
+              <% methodsList.forEach(function(method) { %>
+                <label class="flex items-center gap-2 px-3 py-2 bg-surface-container-lowest border border-outline-variant/50 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="paymentMethods"
+                    value="<%= method %>"
+                    <%= currentPaymentMethods.indexOf(method) !== -1 ? 'checked' : '' %>
+                    class="h-4 w-4 accent-primary"
+                  >
+                  <span class="font-body-sm text-body-sm text-on-surface"><%= METHOD_LABELS[method] || method %></span>
+                </label>
+              <% }); %>
+            </div>
+            <% if (fErrors.paymentMethods) { %>
+              <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.paymentMethods %></p>
+            <% } %>
+          </div>
+
+          <div>
+            <label for="paymentTerms" class="block font-label-md text-label-md text-on-surface mb-1">Default Payment Terms</label>
+            <textarea
+              id="paymentTerms"
+              name="paymentTerms"
+              rows="3"
+              maxlength="2000"
+              placeholder="e.g. 30% advance upon quotation approval, 70% balance upon installation."
+              class="w-full p-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary"
+            ><%= currentPaymentTerms %></textarea>
+            <% if (fErrors.paymentTerms) { %>
+              <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.paymentTerms %></p>
+            <% } %>
+          </div>
+
+          <div>
+            <label for="reason" class="block font-label-md text-label-md text-on-surface mb-1">Audit Reason (Optional)</label>
+            <input
+              id="reason"
+              name="reason"
+              type="text"
+              maxlength="500"
+              placeholder="Reason for configuration update (recorded in Finance audit log)"
+              value="<%= currentReason %>"
+              class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary"
+            >
+            <% if (fErrors.reason) { %>
+              <p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.reason %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end pt-space-sm border-t border-outline-variant/30">
+          <button type="submit" class="px-5 py-2.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-lg text-label-lg transition-colors cursor-pointer">
+            Save Finance Settings
+          </button>
+        </div>
+      </form>
+    <% } else { %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-md">
+        <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+          <div class="font-label-sm text-label-sm text-outline uppercase">Currency</div>
+          <div class="font-code-tabular text-body-lg text-on-surface mt-1"><%= currentCurrencyCode %></div>
+        </div>
+        <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+          <div class="font-label-sm text-label-sm text-outline uppercase">Date Format</div>
+          <div class="font-code-tabular text-body-lg text-on-surface mt-1"><%= currentDateFormat %></div>
+        </div>
+        <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+          <div class="font-label-sm text-label-sm text-outline uppercase">Tax Status</div>
+          <div class="font-body-md text-on-surface mt-1">
+            <% if (currentTaxEnabled) { %>
+              Enabled — <%= currentTaxName %> (<%= currentTaxRate %>% from <%= currentTaxEffectiveFrom %>)
+            <% } else { %>
+              Disabled
+            <% } %>
+          </div>
+        </div>
+        <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 sm:col-span-2 lg:col-span-3">
+          <div class="font-label-sm text-label-sm text-outline uppercase">Accepted Payment Methods</div>
+          <div class="font-body-md text-on-surface mt-1">
+            <%= currentPaymentMethods.map(function(m) { return METHOD_LABELS[m] || m; }).join(', ') %>
+          </div>
+        </div>
+        <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 sm:col-span-2 lg:col-span-3">
+          <div class="font-label-sm text-label-sm text-outline uppercase">Default Payment Terms</div>
+          <div class="font-body-md text-on-surface mt-1"><%= currentPaymentTerms || '—' %></div>
+        </div>
+      </div>
+    <% } %>
+  </div>
+
+  <!-- SETTING HISTORY -->
+  <div class="bg-surface-container-low border border-outline-variant/30">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Settings Change History</h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= Number(pagination.totalCount) || 0 %> snapshots</span>
+    </div>
+
+    <% if (histErrMsg) { %>
+      <div class="p-space-md bg-error-container/40 text-on-error-container font-body-sm text-body-sm">
+        <%= histErrMsg %>
+      </div>
+    <% } else if (historyItems.length === 0) { %>
+      <div class="p-space-md font-body-sm text-body-sm text-on-surface-variant">
+        No Finance Settings history snapshots recorded yet.
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-outline-variant/30 bg-surface-container">
+              <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Changed At</th>
+              <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Changed By</th>
+              <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Tax</th>
+              <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Currency / Date</th>
+              <th class="px-space-md py-2.5 font-label-sm text-label-sm uppercase text-outline">Payment Methods</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% historyItems.forEach(function(item) { %>
+              <tr class="hover:bg-surface-container/50">
+                <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-on-surface"><%= fmtDateTime(item.changedAt) %></td>
+                <td class="px-space-md py-2.5 font-body-sm text-body-sm text-on-surface"><%= item.changedByName || ('User #' + item.changedBy) %></td>
+                <td class="px-space-md py-2.5 font-body-sm text-body-sm text-on-surface">
+                  <% if (item.taxEnabled) { %>
+                    <%= item.taxName %> (<%= item.taxRate %>% from <%= item.taxEffectiveFrom %>)
+                  <% } else { %>
+                    Disabled
+                  <% } %>
+                </td>
+                <td class="px-space-md py-2.5 font-code-tabular text-body-sm text-on-surface"><%= item.currencyCode %> / <%= item.dateFormat %></td>
+                <td class="px-space-md py-2.5 font-body-sm text-body-sm text-on-surface-variant">
+                  <%= (item.paymentMethods || []).map(function(m) { return METHOD_LABELS[m] || m; }).join(', ') %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+
+      <% if (pagination.totalPages > 1) { %>
+        <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex items-center justify-end gap-2">
+          <% if (pagination.page > 1) { %>
+            <a href="/finance/settings?page=<%= pagination.page - 1 %>" class="h-8 px-3 inline-flex items-center bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm">Prev</a>
+          <% } %>
+          <span class="font-code-tabular text-label-sm text-on-surface-variant">Page <%= pagination.page %> / <%= pagination.totalPages %></span>
+          <% if (pagination.page < pagination.totalPages) { %>
+            <a href="/finance/settings?page=<%= pagination.page + 1 %>" class="h-8 px-3 inline-flex items-center bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm">Next</a>
+          <% } %>
+        </div>
+      <% } %>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>

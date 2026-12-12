@@ -1,0 +1,267 @@
+<%
+  var d = data || {};
+  var budgets = Array.isArray(d.budgets) ? d.budgets : [];
+  var pagination = d.pagination || { page: 1, pageSize: 10, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', status: '' };
+  var eligible = typeof eligibleProjects !== 'undefined' && Array.isArray(eligibleProjects) ? eligibleProjects : [];
+  var errMsg = typeof budgetError !== 'undefined' ? budgetError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var pageTitle = user && user.role === 'ACCOUNTS' ? 'Budget Management' : 'Budgets';
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+  var pageSize = Number(pagination.pageSize) || 10;
+  var showFrom = totalCount === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+  var showTo = Math.min(currentPage * pageSize, totalCount);
+
+  function approvalBadge(status) {
+    if (status === 'APPROVED') return 'bg-secondary-container text-on-secondary-container';
+    if (status === 'PENDING') return 'bg-primary-container text-on-primary-container';
+    if (status === 'REJECTED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container-high text-on-surface-variant';
+  }
+
+  function formatCurrency(val) {
+    return 'LKR ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function fmtDate(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+
+  function buildQuery(overrides) {
+    var q = {};
+    if (filters.search) q.search = filters.search;
+    if (filters.status) q.status = filters.status;
+    if (currentPage) q.page = currentPage;
+    Object.assign(q, overrides);
+    var parts = [];
+    Object.keys(q).forEach(function(k) {
+      if (q[k] !== '' && q[k] != null) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(q[k]));
+      }
+    });
+    return parts.length > 0 ? '?' + parts.join('&') : '';
+  }
+%>
+<%- include('../partials/head-theme', { title: pageTitle }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'budgets' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- PAGE HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight"><%= pageTitle %></h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Prepare draft budgets, submit for owner approval, and review budget versions and item totals.
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+  <div class="bg-secondary-container/40 border border-secondary/30 px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
+    <%= flash %>
+  </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+  <div class="bg-error-container border border-error/40 px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container">
+    <%= errMsg %>
+  </div>
+  <% } %>
+
+  <!-- CREATE DRAFT BUDGET -->
+  <% if (user && (user.role === 'ACCOUNTS' || user.role === 'OWNER')) { %>
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-sm">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Create New Draft Budget</h2>
+    <% if (eligible.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        No active projects with an approved design are currently awaiting a new budget version.
+      </p>
+    <% } else { %>
+      <form method="POST" action="/budgets" class="grid grid-cols-1 md:grid-cols-12 gap-space-sm items-end">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="md:col-span-5 flex flex-col gap-1">
+          <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="create-project-id">Project (Approved Design)</label>
+          <select id="create-project-id" name="projectId" required class="h-9 px-2 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary">
+            <option value="">Select eligible project…</option>
+            <% eligible.forEach(function(ep) { %>
+              <option value="<%= ep.projectId %>" <%= String(fValues.projectId || '') === String(ep.projectId) ? 'selected' : '' %>>
+                <%= ep.projectCode %> — <%= ep.projectName %> (Design v<%= ep.designVersionNumber %>, Budget v<%= ep.nextVersionNumber %>)
+              </option>
+            <% }); %>
+          </select>
+          <% if (fErrors.projectId) { %>
+            <span class="font-body-sm text-label-sm text-error"><%= fErrors.projectId %></span>
+          <% } %>
+        </div>
+        <div class="md:col-span-5 flex flex-col gap-1">
+          <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="create-budget-notes">Budget Notes (Optional)</label>
+          <input
+            id="create-budget-notes"
+            type="text"
+            name="budgetNotes"
+            value="<%= fValues.budgetNotes || '' %>"
+            maxlength="2000"
+            placeholder="Scope assumptions or preparation notes…"
+            class="h-9 px-3 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary"
+          >
+          <% if (fErrors.budgetNotes) { %>
+            <span class="font-body-sm text-label-sm text-error"><%= fErrors.budgetNotes %></span>
+          <% } %>
+        </div>
+        <div class="md:col-span-2">
+          <button type="submit" class="w-full h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors cursor-pointer">
+            Create Draft
+          </button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+  <% } %>
+
+  <!-- FILTER BAR -->
+  <form method="GET" action="/budgets" class="bg-surface-container-lowest border border-outline-variant/30 p-space-md flex flex-col sm:flex-row flex-wrap items-end gap-space-sm">
+    <div class="flex flex-col gap-1 flex-1 min-w-[220px]">
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="budget-search">Search</label>
+      <div class="relative">
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-outline text-[16px]">search</span>
+        <input
+          id="budget-search"
+          type="text"
+          name="search"
+          value="<%= filters.search %>"
+          placeholder="Project code, project name, customer, or preparer…"
+          maxlength="200"
+          class="w-full h-9 pl-8 pr-3 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+        >
+      </div>
+    </div>
+    <div class="flex flex-col gap-1 min-w-[170px]">
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="budget-status">Approval Status</label>
+      <select id="budget-status" name="status" class="h-9 px-2 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary">
+        <option value="" <%= filters.status === '' ? 'selected' : '' %>>All Statuses</option>
+        <option value="DRAFT" <%= filters.status === 'DRAFT' ? 'selected' : '' %>>Draft</option>
+        <option value="PENDING" <%= filters.status === 'PENDING' ? 'selected' : '' %>>Pending</option>
+        <option value="APPROVED" <%= filters.status === 'APPROVED' ? 'selected' : '' %>>Approved</option>
+        <option value="REJECTED" <%= filters.status === 'REJECTED' ? 'selected' : '' %>>Rejected</option>
+      </select>
+    </div>
+    <div class="flex items-center gap-2">
+      <button type="submit" class="h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors cursor-pointer">
+        Filter
+      </button>
+      <% if (filters.search || filters.status) { %>
+      <a href="/budgets" class="h-9 px-3 inline-flex items-center bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md transition-colors">
+        Reset
+      </a>
+      <% } %>
+    </div>
+  </form>
+
+  <!-- BUDGETS LIST -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30">
+    <% if (budgets.length === 0) { %>
+      <div class="p-12 text-center flex flex-col items-center gap-2 text-on-surface-variant">
+        <span class="material-symbols-outlined text-[40px] text-outline">account_balance_wallet</span>
+        <p class="font-headline-sm text-headline-sm text-on-surface">
+          <%= (filters.search || filters.status) ? 'No matching budgets found' : 'No budgets recorded yet' %>
+        </p>
+        <p class="font-body-sm text-body-sm">
+          <%= (filters.search || filters.status) ? 'Try clearing or adjusting your search and status filters.' : 'Budgets will appear here once prepared for projects.' %>
+        </p>
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-outline-variant/40 bg-surface-container-low">
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Budget</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Project</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Customer</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Approval</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Prepared By</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-right">Items</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-right">Total Cost</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Created</th>
+              <th class="px-space-md py-space-sm font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% budgets.forEach(function(b) { %>
+              <tr class="hover:bg-surface-container-low transition-colors">
+                <td class="px-space-md py-space-sm whitespace-nowrap">
+                  <div class="font-code-tabular text-label-sm text-primary font-semibold">BDG-<%= b.budgetId %></div>
+                  <div class="font-code-tabular text-[11px] text-on-surface-variant">Version <%= b.versionNumber %></div>
+                </td>
+                <td class="px-space-md py-space-sm">
+                  <div class="font-code-tabular text-label-sm text-on-surface font-semibold"><%= b.projectCode %></div>
+                  <div class="font-body-sm text-body-sm text-on-surface-variant"><%= b.projectName %></div>
+                  <div class="font-code-tabular text-[11px] text-outline">Stg <%= b.stageOrder %>: <%= b.stageName %></div>
+                </td>
+                <td class="px-space-md py-space-sm font-body-sm text-body-sm text-on-surface"><%= b.customerName %></td>
+                <td class="px-space-md py-space-sm whitespace-nowrap">
+                  <span class="inline-flex items-center px-2 py-0.5 font-label-sm text-label-sm <%= approvalBadge(b.approvalStatus) %>">
+                    <%= b.approvalStatus %>
+                  </span>
+                </td>
+                <td class="px-space-md py-space-sm font-body-sm text-body-sm text-on-surface-variant"><%= b.preparedByName %></td>
+                <td class="px-space-md py-space-sm font-code-tabular text-label-sm text-on-surface text-right whitespace-nowrap"><%= b.itemCount %></td>
+                <td class="px-space-md py-space-sm font-code-tabular text-label-sm text-on-surface font-semibold text-right whitespace-nowrap"><%= formatCurrency(b.totalCost) %></td>
+                <td class="px-space-md py-space-sm font-code-tabular text-label-sm text-on-surface-variant whitespace-nowrap"><%= fmtDate(b.createdAt) %></td>
+                <td class="px-space-md py-space-sm text-right whitespace-nowrap">
+                  <a
+                    href="/budgets/<%= b.budgetId %>"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-surface-container-high hover:bg-primary-container text-on-surface hover:text-on-primary-container font-label-sm text-label-sm transition-colors"
+                  >
+                    <span>View Details</span>
+                    <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+                  </a>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- PAGINATION -->
+      <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex flex-col sm:flex-row items-center justify-between gap-space-sm">
+        <div class="font-body-sm text-body-sm text-on-surface-variant">
+          Showing <span class="font-code-tabular text-on-surface font-semibold"><%= showFrom %></span>–<span class="font-code-tabular text-on-surface font-semibold"><%= showTo %></span> of <span class="font-code-tabular text-on-surface font-semibold"><%= totalCount %></span> budget<%= totalCount !== 1 ? 's' : '' %>
+        </div>
+        <% if (totalPages > 1) { %>
+        <div class="flex items-center gap-1">
+          <% if (currentPage > 1) { %>
+            <a href="/budgets<%= buildQuery({ page: currentPage - 1 }) %>" class="h-8 px-3 inline-flex items-center bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm transition-colors">Prev</a>
+          <% } %>
+          <span class="px-3 font-code-tabular text-label-sm text-on-surface-variant">Page <%= currentPage %> / <%= totalPages %></span>
+          <% if (currentPage < totalPages) { %>
+            <a href="/budgets<%= buildQuery({ page: currentPage + 1 }) %>" class="h-8 px-3 inline-flex items-center bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm transition-colors">Next</a>
+          <% } %>
+        </div>
+        <% } %>
+      </div>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>

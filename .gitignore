@@ -17,3 +17,7 @@ yarn-debug.log*
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Local database backups
+/backups/
+/sign_board_lanka_erp_before_site_visits.dump

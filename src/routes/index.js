@@ -4,9 +4,17 @@ const healthController = require('../controllers/healthController');
 const authController = require('../controllers/authController');
 const dashboardController = require('../controllers/dashboardController');
 const projectController = require('../controllers/projectController');
+const siteVisitController = require('../controllers/siteVisitController');
+const budgetController = require('../controllers/budgetController');
+const designController = require('../controllers/designController');
+const financeSettingsController = require('../controllers/financeSettingsController');
+const quotationController = require('../controllers/quotationController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
+const { routeCsrfProtection } = require('../middleware/csrfProtection');
+const { handleSiteVisitPhotoUpload } = require('../middleware/siteVisitUpload');
+const { handleDesignUpload } = require('../middleware/designUpload');
 
 const router = express.Router();
 
@@ -27,6 +35,282 @@ router.get(
   projectController.getProjects
 );
 
+// Site Visits – standalone listing (OWNER: all projects; PROJECT_MANAGER: active assigned only via service scoping)
+router.get(
+  '/site-visits',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  siteVisitController.getSiteVisitsPage
+);
+
+// Design Management – PM submits/resubmits, OWNER reviews/approves/requests revision, ACCOUNTS excluded
+router.get(
+  '/designs',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  designController.getDesigns
+);
+
+router.post(
+  '/designs',
+  requireAuth,
+  requireRole('PROJECT_MANAGER'),
+  handleDesignUpload,
+  routeCsrfProtection,
+  designController.postSubmitDesign
+);
+
+router.get(
+  '/designs/:designId',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  designController.getDesignDetails
+);
+
+router.get(
+  '/designs/:designId/file',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  designController.getDesignFile
+);
+
+router.post(
+  '/designs/:designId/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  designController.postApproveDesign
+);
+
+router.post(
+  '/designs/:designId/request-revision',
+  requireAuth,
+  requireRole('OWNER'),
+  designController.postRequestDesignRevision
+);
+
+// Budgets – Phase 1 listing/detail & Phase 2 preparation/submission/review
+router.get(
+  '/budgets',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.getBudgets
+);
+
+router.post(
+  '/budgets',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postCreateBudget
+);
+
+router.get(
+  '/budgets/:budgetId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.getBudgetDetails
+);
+
+router.post(
+  '/budgets/:budgetId/items',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postAddBudgetItem
+);
+
+router.post(
+  '/budgets/:budgetId/items/:itemId/edit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postUpdateBudgetItem
+);
+
+router.post(
+  '/budgets/:budgetId/items/:itemId/delete',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postDeleteBudgetItem
+);
+
+router.post(
+  '/budgets/:budgetId/submit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  budgetController.postSubmitBudget
+);
+
+router.post(
+  '/budgets/:budgetId/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  budgetController.postApproveBudget
+);
+
+router.post(
+  '/budgets/:budgetId/request-revision',
+  requireAuth,
+  requireRole('OWNER'),
+  budgetController.postRequestBudgetRevision
+);
+
+// Finance Foundations – Finance Settings (OWNER: view/edit; ACCOUNTS: read-only; PM: excluded)
+router.get(
+  '/finance/settings',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  financeSettingsController.getFinanceSettings
+);
+
+router.post(
+  '/finance/settings',
+  requireAuth,
+  requireRole('OWNER'),
+  financeSettingsController.postSaveFinanceSettings
+);
+
+// Quotations – OWNER & ACCOUNTS prepare/send/accept/revise; OWNER-only approve/request-revision; PM excluded
+router.get(
+  '/quotations',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.getQuotations
+);
+
+router.post(
+  '/quotations',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postCreateQuotation
+);
+
+router.get(
+  '/quotations/:quotationId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.getQuotationDetails
+);
+
+router.post(
+  '/quotations/:quotationId/header',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postUpdateQuotationHeader
+);
+
+router.post(
+  '/quotations/:quotationId/import-budget-items',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postImportBudgetItems
+);
+
+router.post(
+  '/quotations/:quotationId/items',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postAddQuotationItem
+);
+
+router.post(
+  '/quotations/:quotationId/items/:itemId/edit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postUpdateQuotationItem
+);
+
+router.post(
+  '/quotations/:quotationId/items/:itemId/delete',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postDeleteQuotationItem
+);
+
+router.post(
+  '/quotations/:quotationId/submit',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postSubmitQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  quotationController.postApproveQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/request-revision',
+  requireAuth,
+  requireRole('OWNER'),
+  quotationController.postRequestQuotationRevision
+);
+
+router.post(
+  '/quotations/:quotationId/send',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postSendQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/accept',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postAcceptQuotation
+);
+
+router.post(
+  '/quotations/:quotationId/reject',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postRejectQuotationByCustomer
+);
+
+router.post(
+  '/quotations/:quotationId/revise',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  quotationController.postCreateRevision
+);
+
+// New project registration form & supporting OWNER-only endpoints (registered BEFORE /projects/:projectId)
+router.get(
+  '/projects/new',
+  requireAuth,
+  requireRole('OWNER'),
+  projectController.getNewProject
+);
+
+router.get(
+  '/projects/customers/search',
+  requireAuth,
+  requireRole('OWNER'),
+  projectController.searchCustomers
+);
+
+router.get(
+  '/projects/managers',
+  requireAuth,
+  requireRole('OWNER'),
+  projectController.getActiveProjectManagers
+);
+
+router.post(
+  '/projects',
+  requireAuth,
+  requireRole('OWNER'),
+  projectController.postCreateProject
+);
+
+// Project cancellation (OWNER only, registered BEFORE /projects/:projectId catch-all)
+router.post(
+  '/projects/:projectId/cancel',
+  requireAuth,
+  requireRole('OWNER'),
+  requireProjectAccess(),
+  projectController.postCancelProject
+);
+
 // Project detail (PM assignment enforced by requireProjectAccess)
 router.get(
   '/projects/:projectId',
@@ -34,6 +318,85 @@ router.get(
   requireRole('OWNER', 'PROJECT_MANAGER'),
   requireProjectAccess(),
   projectController.getProjectDetails
+);
+
+// Site Visits (OWNER: all projects; PROJECT_MANAGER: active assigned projects only)
+router.get(
+  '/projects/:projectId/site-visits',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.listSiteVisits
+);
+
+router.post(
+  '/projects/:projectId/site-visits',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  handleSiteVisitPhotoUpload,
+  routeCsrfProtection,
+  siteVisitController.postCreateSiteVisit
+);
+
+router.get(
+  '/projects/:projectId/site-visits/:visitId',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.getSiteVisitDetails
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/edit',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  handleSiteVisitPhotoUpload,
+  routeCsrfProtection,
+  siteVisitController.postEditSiteVisit
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/complete',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.postCompleteSiteVisit
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/cancel',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.postCancelSiteVisit
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/photos',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  handleSiteVisitPhotoUpload,
+  routeCsrfProtection,
+  siteVisitController.postUploadSiteVisitPhotos
+);
+
+router.post(
+  '/projects/:projectId/site-visits/:visitId/photos/:photoId/remove',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.postRemoveSiteVisitPhoto
+);
+
+router.get(
+  '/projects/:projectId/site-visits/:visitId/photos/:photoId',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  siteVisitController.getSiteVisitPhoto
 );
 
 module.exports = router;

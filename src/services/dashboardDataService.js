@@ -1,5 +1,40 @@
 const db = require('../config/database');
 
+let cachedHasSiteVisitStatusColumn = null;
+
+/**
+ * Checks whether public.site_visits.visit_status exists in the connected database.
+ * Caches true once the migration is detected; re-checks if false so live migration
+ * takes effect without requiring a server restart.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function hasSiteVisitStatusColumn() {
+  if (cachedHasSiteVisitStatusColumn === true) {
+    return true;
+  }
+
+  const result = await db.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND table_name = 'site_visits'
+         AND column_name = 'visit_status'
+     ) AS has_column;`
+  );
+
+  const hasColumn = Boolean(result?.rows?.[0]?.has_column);
+  if (hasColumn) {
+    cachedHasSiteVisitStatusColumn = true;
+  }
+  return hasColumn;
+}
+
+function resetSiteVisitSchemaCache() {
+  cachedHasSiteVisitStatusColumn = null;
+}
+
 /**
  * Retrieves all data required for the Owner Dashboard.
  *
@@ -223,7 +258,7 @@ function parsePositiveInteger(value) {
  * - Prevents duplicate projects if multiple active assignments exist.
  * - Computes KPIs:
  *   - myActiveProjectsCount: distinct active assigned projects.
- *   - pendingSiteVisitsCount: Stage 2 without site_visits.
+ *   - pendingSiteVisitsCount: Stage 2 without a COMPLETED site_visits record (SCHEDULED and CANCELLED do not clear pending).
  *   - pendingDesignWorkCount: Stage 3 without approved design_version (approval_status = 'APPROVED').
  *   - pendingQualityChecksCount: Stage 6 without PASS quality check (result = 'PASS').
  *   - upcomingInstallationsCount: Stage 7 with no installation or INCOMPLETE installation.
@@ -243,6 +278,11 @@ async function getPmDashboardData(pmUserId) {
   }
 
   try {
+    const hasVisitStatus = await hasSiteVisitStatusColumn();
+    const siteVisitCompletedFilter = hasVisitStatus
+      ? "AND sv.visit_status = 'COMPLETED'"
+      : '';
+
     const kpiQuery = `
       WITH assigned_active AS (
         SELECT p.project_id, p.current_stage_id, ps.stage_order
@@ -261,7 +301,9 @@ async function getPmDashboardData(pmUserId) {
         FROM assigned_active
         WHERE stage_order = 2
           AND NOT EXISTS (
-            SELECT 1 FROM site_visits sv WHERE sv.project_id = assigned_active.project_id
+            SELECT 1 FROM site_visits sv
+            WHERE sv.project_id = assigned_active.project_id
+              ${siteVisitCompletedFilter}
           )
       ),
       pending_designs AS (
@@ -356,7 +398,9 @@ async function getPmDashboardData(pmUserId) {
         FROM assigned_active a
         WHERE a.stage_order = 2
           AND NOT EXISTS (
-            SELECT 1 FROM site_visits sv WHERE sv.project_id = a.project_id
+            SELECT 1 FROM site_visits sv
+            WHERE sv.project_id = a.project_id
+              ${siteVisitCompletedFilter}
           )
       )
       UNION ALL
@@ -854,4 +898,5 @@ module.exports = {
   getOwnerDashboardData,
   getPmDashboardData,
   getAccountsDashboardData,
+  resetSiteVisitSchemaCache,
 };

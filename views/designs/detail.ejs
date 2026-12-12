@@ -1,0 +1,387 @@
+<%
+  var d = design || {};
+  var versions = Array.isArray(d.versions) ? d.versions : [];
+  var history = Array.isArray(d.history) ? d.history : [];
+  var errMsg = typeof designError !== 'undefined' ? designError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var isOwner = user && user.role === 'OWNER';
+  var isPm = user && user.role === 'PROJECT_MANAGER';
+
+  var isPending = d.approvalStatus === 'PENDING';
+  var isApproved = d.approvalStatus === 'APPROVED';
+  var isRejected = d.approvalStatus === 'REJECTED';
+  var isPreviewableImage = d.mimeType === 'image/png' || d.mimeType === 'image/jpeg';
+  var isPreviewablePdf = d.mimeType === 'application/pdf';
+
+  function approvalBadge(status) {
+    if (status === 'APPROVED') return 'bg-secondary-container text-on-secondary-container';
+    if (status === 'PENDING') return 'bg-primary-container text-on-primary-container';
+    if (status === 'REJECTED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container-high text-on-surface-variant';
+  }
+
+  function projectStatusBadge(status) {
+    if (status === 'ACTIVE') return 'bg-primary-container text-on-primary-container';
+    if (status === 'COMPLETED') return 'bg-surface-container-high text-on-surface';
+    if (status === 'CANCELLED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container text-on-surface-variant';
+  }
+
+  function historyBadge(action) {
+    if (action === 'APPROVED') return 'bg-secondary-container text-on-secondary-container';
+    if (action === 'REVISION_REQUESTED') return 'bg-error-container text-on-error-container';
+    return 'bg-primary-container text-on-primary-container';
+  }
+
+  function formatBytes(bytes) {
+    if (bytes == null || isNaN(Number(bytes))) return '—';
+    var num = Number(bytes);
+    if (num < 1024) return num + ' B';
+    if (num < 1024 * 1024) return (num / 1024).toFixed(1) + ' KB';
+    return (num / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ' ' + dt.toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: (d.projectCode || 'Design') + ' – Design v' + (d.versionNumber || 1) }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'designs-detail' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- BACK LINK -->
+  <div>
+    <a href="/designs" class="inline-flex items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-colors">
+      <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+      Back to Design Management
+    </a>
+  </div>
+
+  <% if (flash) { %>
+  <div class="bg-secondary-container/40 border border-secondary/30 px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
+    <%= flash %>
+  </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+  <div class="bg-error-container border border-error/40 px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container">
+    <%= errMsg %>
+  </div>
+  <% } %>
+
+  <!-- HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-space-md">
+    <div class="space-y-space-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-code-tabular text-label-sm text-on-surface-variant uppercase tracking-wider bg-surface-container-high px-2 py-0.5">
+          DSN-<%= d.designId %> (v<%= d.versionNumber %>)
+        </span>
+        <span class="inline-flex items-center px-2.5 py-0.5 font-label-sm text-label-sm <%= approvalBadge(d.approvalStatus) %>">
+          <%= d.statusLabel %>
+        </span>
+        <span class="font-code-tabular text-label-sm text-on-surface-variant bg-surface-container px-2 py-0.5">
+          <%= d.projectCode %>
+        </span>
+        <span class="inline-flex items-center px-2 py-0.5 font-label-sm text-label-sm <%= projectStatusBadge(d.projectStatus) %>">
+          <%= d.projectStatus %>
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-2 py-0.5 bg-surface-container-highest text-primary font-code-tabular text-label-sm font-semibold">
+          <span class="w-1.5 h-1.5 bg-primary"></span>
+          Stg <%= d.stageOrder %>: <%= d.stageName %>
+        </span>
+      </div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight"><%= d.projectName %></h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">Customer: <%= d.customerName %></p>
+    </div>
+  </div>
+
+  <!-- REVISION REQUESTED CALLOUT -->
+  <% if (isRejected && d.revisionReason) { %>
+  <div class="bg-error-container/60 border border-error/40 p-space-md space-y-1">
+    <div class="font-label-sm text-label-sm text-on-error-container uppercase tracking-wider font-semibold">Revision Requested</div>
+    <p class="font-body-md text-body-md text-on-error-container whitespace-pre-line"><%= d.revisionReason %></p>
+    <p class="font-code-tabular text-[11px] text-on-error-container/80">
+      By <%= d.rejectedByName || 'Owner' %> on <%= fmtDateTime(d.rejectedAt) %>
+    </p>
+  </div>
+  <% } %>
+
+  <!-- DETAILS & FILE PREVIEW -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg">
+    <!-- METADATA CARD -->
+    <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">Submission Details</h2>
+      <dl class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+        <div>
+          <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Submitted By</dt>
+          <dd class="font-body-md text-body-md text-on-surface"><%= d.createdByName || '—' %></dd>
+        </div>
+        <div>
+          <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Submitted At</dt>
+          <dd class="font-code-tabular text-label-sm text-on-surface"><%= fmtDateTime(d.createdAt) %></dd>
+        </div>
+        <div>
+          <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Original Filename</dt>
+          <dd class="font-body-md text-body-md text-on-surface break-all"><%= d.originalFilename || '—' %></dd>
+        </div>
+        <div>
+          <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">File Size &amp; Type</dt>
+          <dd class="font-code-tabular text-label-sm text-on-surface"><%= formatBytes(d.fileSize) %> (<%= d.mimeType || '—' %>)</dd>
+        </div>
+        <% if (isApproved) { %>
+        <div>
+          <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Approved By</dt>
+          <dd class="font-body-md text-body-md text-on-surface"><%= d.approvedByName || '—' %></dd>
+        </div>
+        <div>
+          <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Approved At</dt>
+          <dd class="font-code-tabular text-label-sm text-on-surface"><%= fmtDateTime(d.approvedAt) %></dd>
+        </div>
+        <% } %>
+      </dl>
+      <div>
+        <div class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-1">Design Notes</div>
+        <p class="font-body-sm text-body-sm text-on-surface whitespace-pre-line bg-surface-container-low p-space-sm border border-outline-variant/20">
+          <%= d.designNotes || 'No notes provided.' %>
+        </p>
+      </div>
+    </div>
+
+    <!-- FILE PREVIEW & DOWNLOAD CARD -->
+    <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md flex flex-col justify-between">
+      <div class="space-y-space-sm">
+        <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm">
+          <h2 class="font-headline-sm text-headline-sm text-on-surface">Design File</h2>
+          <% if (d.hasDownloadableFile) { %>
+          <div class="flex items-center gap-2">
+            <a href="/designs/<%= d.designId %>/file" target="_blank" rel="noopener" class="px-3 py-1 bg-surface-container-high hover:bg-surface-container text-on-surface font-label-sm border border-outline-variant/40 transition-colors">
+              Open Preview
+            </a>
+            <a href="/designs/<%= d.designId %>/file?download=1" class="px-3 py-1 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm transition-colors">
+              Download File
+            </a>
+          </div>
+          <% } %>
+        </div>
+
+        <% if (!d.hasDownloadableFile) { %>
+          <p class="font-body-sm text-body-sm text-on-surface-variant">No downloadable file attached to this version.</p>
+        <% } else if (isPreviewableImage) { %>
+          <div class="bg-surface-container p-2 border border-outline-variant/30 flex items-center justify-center max-h-[360px] overflow-hidden">
+            <img src="/designs/<%= d.designId %>/file" alt="Design v<%= d.versionNumber %> preview" class="max-h-[340px] w-auto object-contain">
+          </div>
+        <% } else if (isPreviewablePdf) { %>
+          <div class="bg-surface-container border border-outline-variant/30 h-[340px]">
+            <iframe src="/designs/<%= d.designId %>/file" title="Design v<%= d.versionNumber %> PDF preview" class="w-full h-full border-0"></iframe>
+          </div>
+        <% } else { %>
+          <div class="bg-surface-container-low border border-outline-variant/30 p-space-md text-center space-y-2">
+            <span class="material-symbols-outlined text-[32px] text-primary">draft</span>
+            <p class="font-body-sm text-body-sm text-on-surface-variant">
+              Inline browser preview is not available for this format (<%= d.mimeType || 'AI/PostScript' %>). Use <strong>Download File</strong> above to inspect locally.
+            </p>
+          </div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+
+  <!-- OWNER REVIEW ACTIONS -->
+  <% if (isOwner && (d.canApprove || d.canRequestRevision)) { %>
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">Owner Review Decision</h2>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg">
+      <% if (d.canApprove) { %>
+      <div class="bg-surface-container-low border border-outline-variant/30 p-space-md flex flex-col justify-between gap-space-sm">
+        <div>
+          <h3 class="font-label-lg text-label-lg text-on-surface font-semibold">Approve Design</h3>
+          <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+            Approving Design v<%= d.versionNumber %> locks this version and advances Stage 3 (DESIGN) to Stage 4 (BUDGET_AND_QUOTATION) atomically.
+          </p>
+        </div>
+        <form method="POST" action="/designs/<%= d.designId %>/approve">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="h-9 px-4 bg-secondary-container hover:bg-primary-container text-on-secondary-container font-label-md text-label-md transition-colors cursor-pointer">
+            Approve Design v<%= d.versionNumber %>
+          </button>
+        </form>
+      </div>
+      <% } %>
+
+      <% if (d.canRequestRevision) { %>
+      <form method="POST" action="/designs/<%= d.designId %>/request-revision" class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-sm">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div>
+          <label class="font-label-lg text-label-lg text-on-surface font-semibold block" for="revision-reason">Request Revision</label>
+          <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Provide a clear revision reason for the Project Manager.
+          </p>
+        </div>
+        <textarea
+          id="revision-reason"
+          name="revisionReason"
+          rows="3"
+          required
+          maxlength="2000"
+          placeholder="Specify required changes…"
+          class="w-full p-2.5 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary"
+        ><%= fValues.revisionReason || '' %></textarea>
+        <% if (fErrors.revisionReason) { %>
+          <div class="font-body-sm text-label-sm text-error"><%= fErrors.revisionReason %></div>
+        <% } %>
+        <button type="submit" class="h-9 px-4 bg-error-container hover:opacity-90 text-on-error-container font-label-md text-label-md transition-opacity cursor-pointer">
+          Request Revision
+        </button>
+      </form>
+      <% } %>
+    </div>
+  </div>
+  <% } %>
+
+  <!-- PM RESUBMISSION FORM -->
+  <% if (isPm && d.canResubmit) { %>
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-sm">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Resubmit Design (v<%= Number(d.versionNumber) + 1 %>)</h2>
+    <p class="font-body-sm text-body-sm text-on-surface-variant">
+      Upload a revised design file addressing the Owner's revision request.
+    </p>
+    <form method="POST" action="/designs" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-12 gap-space-sm items-end">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="projectId" value="<%= d.projectId %>">
+      <div class="md:col-span-5 flex flex-col gap-1">
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="resubmit-file">Revised Design File (PDF, PNG, JPG, JPEG, AI)</label>
+        <input
+          id="resubmit-file"
+          type="file"
+          name="designFile"
+          accept=".pdf,.png,.jpg,.jpeg,.ai"
+          required
+          class="h-9 px-2 py-1 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface"
+        >
+      </div>
+      <div class="md:col-span-5 flex flex-col gap-1">
+        <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="resubmit-notes">Revision Notes (Optional)</label>
+        <input
+          id="resubmit-notes"
+          type="text"
+          name="designNotes"
+          value="<%= fValues.designNotes || '' %>"
+          maxlength="2000"
+          placeholder="Summary of changes made…"
+          class="h-9 px-3 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary"
+        >
+      </div>
+      <div class="md:col-span-2">
+        <button type="submit" class="w-full h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md text-label-md transition-colors cursor-pointer">
+          Submit v<%= Number(d.versionNumber) + 1 %>
+        </button>
+      </div>
+    </form>
+  </div>
+  <% } %>
+
+  <!-- ALL PROJECT DESIGN VERSIONS -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Project Design Versions</h2>
+    </div>
+    <% if (versions.length === 0) { %>
+      <div class="p-space-md font-body-sm text-body-sm text-on-surface-variant">No versions found.</div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+              <th class="px-space-md py-2">Version</th>
+              <th class="px-space-md py-2">File</th>
+              <th class="px-space-md py-2">Status</th>
+              <th class="px-space-md py-2">Notes / Revision Reason</th>
+              <th class="px-space-md py-2">Submitted</th>
+              <th class="px-space-md py-2 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20 font-body-sm text-body-sm">
+            <% versions.forEach(function(v) { %>
+            <tr class="<%= Number(v.designId) === Number(d.designId) ? 'bg-surface-container/40' : '' %>">
+              <td class="px-space-md py-2.5 font-code-tabular">v<%= v.versionNumber %></td>
+              <td class="px-space-md py-2.5"><%= v.originalFilename || '—' %></td>
+              <td class="px-space-md py-2.5">
+                <span class="inline-flex items-center px-2 py-0.5 font-label-sm text-label-sm <%= approvalBadge(v.approvalStatus) %>">
+                  <%= v.statusLabel %>
+                </span>
+              </td>
+              <td class="px-space-md py-2.5 text-on-surface-variant">
+                <% if (v.revisionReason) { %>
+                  <span class="text-error">Revision: <%= v.revisionReason %></span>
+                <% } else { %>
+                  <%= v.designNotes || '—' %>
+                <% } %>
+              </td>
+              <td class="px-space-md py-2.5 font-code-tabular text-label-sm text-on-surface-variant">
+                <%= v.createdByName %> · <%= fmtDateTime(v.createdAt) %>
+              </td>
+              <td class="px-space-md py-2.5 text-right">
+                <a href="/designs/<%= v.designId %>" class="text-primary hover:underline font-label-sm">View</a>
+              </td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+
+  <!-- IMMUTABLE DESIGN HISTORY -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Design Audit History</h2>
+    </div>
+    <% if (history.length === 0) { %>
+      <div class="p-space-md font-body-sm text-body-sm text-on-surface-variant">No audit history entries recorded yet.</div>
+    <% } else { %>
+      <div class="divide-y divide-outline-variant/20">
+        <% history.forEach(function(h) { %>
+        <div class="px-space-md py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 font-label-sm text-label-sm <%= historyBadge(h.actionType) %>">
+                <%= h.actionType %>
+              </span>
+              <span class="font-code-tabular text-label-sm text-on-surface">Design v<%= h.versionNumber %></span>
+              <span class="font-body-sm text-body-sm text-on-surface-variant">by <%= h.changedByName %></span>
+            </div>
+            <% if (h.changeReason) { %>
+              <p class="font-body-sm text-body-sm text-on-surface-variant"><%= h.changeReason %></p>
+            <% } %>
+          </div>
+          <div class="font-code-tabular text-label-sm text-on-surface-variant shrink-0">
+            <%= fmtDateTime(h.changedAt) %>
+          </div>
+        </div>
+        <% }); %>
+      </div>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>
