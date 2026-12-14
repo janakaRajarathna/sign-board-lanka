@@ -15,6 +15,7 @@ const {
   validateQuotationItemInput,
   validateRevisionReason,
   validateCustomerRejectionReason,
+  validateCustomerDecisionInput,
   MAX_TOTAL_SCALED,
 } = require('../validators/quotationValidator');
 
@@ -408,7 +409,8 @@ async function getQuotationDetails({ userId, role, quotationId } = {}) {
               sub.full_name AS submitted_by_name,
               app.full_name AS approved_by_name,
               rej.full_name AS rejected_by_name,
-              crej.full_name AS customer_rejected_by_name
+              crej.full_name AS customer_rejected_by_name,
+              cdrec.full_name AS customer_decision_recorded_by_name
          FROM public.quotations q
          JOIN public.projects p ON p.project_id = q.project_id
          JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
@@ -419,6 +421,7 @@ async function getQuotationDetails({ userId, role, quotationId } = {}) {
          LEFT JOIN public.users app ON app.user_id = q.approved_by
          LEFT JOIN public.users rej ON rej.user_id = q.rejected_by
          LEFT JOIN public.users crej ON crej.user_id = q.customer_rejected_by
+         LEFT JOIN public.users cdrec ON cdrec.user_id = q.customer_decision_recorded_by
         WHERE q.quotation_id = $1`,
       [parsedId]
     );
@@ -502,6 +505,12 @@ async function getQuotationDetails({ userId, role, quotationId } = {}) {
       customerRejectedByName: q.customer_rejected_by_name || null,
       customerRejectedAt: q.customer_rejected_at || null,
       customerRejectionReason: q.customer_rejection_reason || null,
+      customerDecisionSource: q.customer_decision_source || null,
+      customerDecisionReceivedAt: q.customer_decision_received_at || null,
+      customerDecisionRecordedAt: q.customer_decision_recorded_at || null,
+      customerDecisionRecordedBy: q.customer_decision_recorded_by != null ? Number(q.customer_decision_recorded_by) : null,
+      customerDecisionRecordedByName: q.customer_decision_recorded_by_name || null,
+      customerDecisionNotes: q.customer_decision_notes || null,
       createdAt: q.created_at,
       newerApprovedBudget: newerBudgetRes.rows[0]
         ? {
@@ -1172,10 +1181,31 @@ async function sendQuotation({ userId, role, quotationId } = {}) {
   }, 'Unable to mark quotation as sent.');
 }
 
-async function acceptQuotation({ userId, role, quotationId } = {}) {
+async function acceptQuotation({
+  userId,
+  role,
+  quotationId,
+  customerDecisionSource,
+  customerDecisionReceivedAt,
+  customerDecisionNotes,
+} = {}) {
   const actorId = assertAuthorized(userId, role);
   const parsedId = parsePositiveInteger(quotationId);
   if (!parsedId) throw new QuotationError('Invalid quotation identifier.', { statusCode: 400 });
+
+  const decisionCheck = validateCustomerDecisionInput({
+    customerDecisionSource,
+    customerDecisionReceivedAt,
+    customerDecisionNotes,
+    requireRejectionReason: false,
+  });
+  if (!decisionCheck.valid) {
+    throw new QuotationError('Please fix the customer acceptance details.', {
+      statusCode: 400,
+      fieldErrors: decisionCheck.fieldErrors,
+    });
+  }
+  const decision = decisionCheck.value;
 
   return runActorTx(actorId, async (client) => {
     const res = await client.query(
@@ -1209,13 +1239,26 @@ async function acceptQuotation({ userId, role, quotationId } = {}) {
       });
     }
 
-    await client.query(
+    const updRes = await client.query(
       `UPDATE public.quotations
           SET quotation_status = 'ACCEPTED',
-              accepted_at = CURRENT_TIMESTAMP
-        WHERE quotation_id = $1`,
-      [parsedId]
+              accepted_at = CURRENT_TIMESTAMP,
+              customer_decision_source = $2,
+              customer_decision_received_at = $3::timestamptz,
+              customer_decision_recorded_at = CURRENT_TIMESTAMP,
+              customer_decision_recorded_by = $4,
+              customer_decision_notes = $5
+        WHERE quotation_id = $1
+        RETURNING customer_decision_recorded_at`,
+      [
+        parsedId,
+        decision.customerDecisionSource,
+        decision.customerDecisionReceivedAt,
+        actorId,
+        decision.customerDecisionNotes,
+      ]
     );
+    const recordedAt = updRes.rows[0]?.customer_decision_recorded_at || null;
 
     const stageRes = await client.query(
       `SELECT stage_id FROM public.project_stages
@@ -1236,6 +1279,14 @@ async function acceptQuotation({ userId, role, quotationId } = {}) {
       `Quotation v${Number(q.version_number)} accepted by customer.`,
     ]);
 
+    const decisionMeta = {
+      customerDecisionSource: decision.customerDecisionSource,
+      customerDecisionReceivedAt: decision.customerDecisionReceivedAt,
+      customerDecisionNotes: decision.customerDecisionNotes,
+      customerDecisionRecordedAt: recordedAt,
+      customerDecisionRecordedBy: actorId,
+    };
+
     await insertQuotationHistory(client, {
       quotationId: parsedId,
       projectId: Number(q.project_id),
@@ -1243,6 +1294,7 @@ async function acceptQuotation({ userId, role, quotationId } = {}) {
       actionType: 'ACCEPTED',
       oldStatus: 'SENT',
       newStatus: 'ACCEPTED',
+      details: decisionMeta,
       actorId,
     });
 
@@ -1251,25 +1303,40 @@ async function acceptQuotation({ userId, role, quotationId } = {}) {
       entityId: String(parsedId),
       actionType: 'ACCEPT',
       oldValues: { quotationStatus: 'SENT', stageOrder: STAGE_QUOTATION_ORDER },
-      newValues: { quotationStatus: 'ACCEPTED', stageOrder: STAGE_ADVANCE_PAYMENT_ORDER },
+      newValues: { quotationStatus: 'ACCEPTED', stageOrder: STAGE_ADVANCE_PAYMENT_ORDER, ...decisionMeta },
     });
 
-    return { quotationId: parsedId, quotationStatus: 'ACCEPTED', stageAdvanced: true };
+    return { quotationId: parsedId, quotationStatus: 'ACCEPTED', stageAdvanced: true, ...decisionMeta };
   }, 'Unable to record quotation acceptance.');
 }
 
-async function rejectQuotationByCustomer({ userId, role, quotationId, customerRejectionReason } = {}) {
+async function rejectQuotationByCustomer({
+  userId,
+  role,
+  quotationId,
+  customerDecisionSource,
+  customerDecisionReceivedAt,
+  customerDecisionNotes,
+  customerRejectionReason,
+} = {}) {
   const actorId = assertAuthorized(userId, role);
   const parsedId = parsePositiveInteger(quotationId);
   if (!parsedId) throw new QuotationError('Invalid quotation identifier.', { statusCode: 400 });
 
-  const reasonCheck = validateCustomerRejectionReason(customerRejectionReason);
-  if (!reasonCheck.valid) {
-    throw new QuotationError(reasonCheck.error, {
+  const decisionCheck = validateCustomerDecisionInput({
+    customerDecisionSource,
+    customerDecisionReceivedAt,
+    customerDecisionNotes,
+    customerRejectionReason,
+    requireRejectionReason: true,
+  });
+  if (!decisionCheck.valid) {
+    throw new QuotationError('Please fix the customer rejection details.', {
       statusCode: 400,
-      fieldErrors: { customerRejectionReason: reasonCheck.error },
+      fieldErrors: decisionCheck.fieldErrors,
     });
   }
+  const decision = decisionCheck.value;
 
   return runActorTx(actorId, async (client) => {
     const res = await client.query(
@@ -1285,15 +1352,37 @@ async function rejectQuotationByCustomer({ userId, role, quotationId, customerRe
       });
     }
 
-    await client.query(
+    const updRes = await client.query(
       `UPDATE public.quotations
           SET quotation_status = 'REJECTED',
               customer_rejected_by = $1,
               customer_rejected_at = CURRENT_TIMESTAMP,
-              customer_rejection_reason = $2
-        WHERE quotation_id = $3`,
-      [actorId, reasonCheck.value, parsedId]
+              customer_rejection_reason = $2,
+              customer_decision_source = $3,
+              customer_decision_received_at = $4::timestamptz,
+              customer_decision_recorded_at = CURRENT_TIMESTAMP,
+              customer_decision_recorded_by = $1,
+              customer_decision_notes = $5
+        WHERE quotation_id = $6
+        RETURNING customer_decision_recorded_at`,
+      [
+        actorId,
+        decision.customerRejectionReason,
+        decision.customerDecisionSource,
+        decision.customerDecisionReceivedAt,
+        decision.customerDecisionNotes,
+        parsedId,
+      ]
     );
+    const recordedAt = updRes.rows[0]?.customer_decision_recorded_at || null;
+
+    const decisionMeta = {
+      customerDecisionSource: decision.customerDecisionSource,
+      customerDecisionReceivedAt: decision.customerDecisionReceivedAt,
+      customerDecisionNotes: decision.customerDecisionNotes,
+      customerDecisionRecordedAt: recordedAt,
+      customerDecisionRecordedBy: actorId,
+    };
 
     await insertQuotationHistory(client, {
       quotationId: parsedId,
@@ -1302,7 +1391,8 @@ async function rejectQuotationByCustomer({ userId, role, quotationId, customerRe
       actionType: 'CUSTOMER_REJECTED',
       oldStatus: 'SENT',
       newStatus: 'REJECTED',
-      reason: reasonCheck.value,
+      details: decisionMeta,
+      reason: decision.customerRejectionReason,
       actorId,
     });
 
@@ -1311,11 +1401,11 @@ async function rejectQuotationByCustomer({ userId, role, quotationId, customerRe
       entityId: String(parsedId),
       actionType: 'CUSTOMER_REJECT',
       oldValues: { quotationStatus: 'SENT' },
-      newValues: { quotationStatus: 'REJECTED' },
-      reason: reasonCheck.value,
+      newValues: { quotationStatus: 'REJECTED', ...decisionMeta },
+      reason: decision.customerRejectionReason,
     });
 
-    return { quotationId: parsedId, quotationStatus: 'REJECTED' };
+    return { quotationId: parsedId, quotationStatus: 'REJECTED', ...decisionMeta };
   }, 'Unable to record customer rejection.');
 }
 

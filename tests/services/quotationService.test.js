@@ -137,7 +137,7 @@ describe('quotationService', () => {
     assert.ok(executed.some((q) => q.sql.includes('BUDGET_ITEMS_IMPORTED') || q.params?.includes('BUDGET_ITEMS_IMPORTED')));
   });
 
-  it('acceptQuotation advances Stage 4 to Stage 5 via change_project_stage in the same transaction', async () => {
+  it('acceptQuotation records decision metadata and advances Stage 4 to Stage 5 via change_project_stage', async () => {
     mockClientQuery = async (sql, params) => {
       executed.push({ sql, params });
       if (sql.includes('FROM public.quotations') && sql.includes('FOR UPDATE')) {
@@ -146,6 +146,9 @@ describe('quotationService', () => {
       if (sql.includes('FROM public.projects p')) {
         return { rows: [{ project_id: 2, project_status: 'ACTIVE', stage_order: 4 }] };
       }
+      if (sql.includes('UPDATE public.quotations') && sql.includes('ACCEPTED')) {
+        return { rows: [{ customer_decision_recorded_at: '2026-12-11T10:00:00Z' }] };
+      }
       if (sql.includes('FROM public.project_stages')) {
         return { rows: [{ stage_id: 5 }] };
       }
@@ -153,11 +156,83 @@ describe('quotationService', () => {
       return { rows: [] };
     };
 
-    const res = await quotationService.acceptQuotation({ userId: 3, role: 'ACCOUNTS', quotationId: 10 });
+    const res = await quotationService.acceptQuotation({
+      userId: 3,
+      role: 'ACCOUNTS',
+      quotationId: 10,
+      customerDecisionSource: 'EMAIL',
+      customerDecisionReceivedAt: '2026-12-10T14:30',
+      customerDecisionNotes: 'Signed PO attached',
+    });
     assert.strictEqual(res.quotationStatus, 'ACCEPTED');
     assert.strictEqual(res.stageAdvanced, true);
+    assert.strictEqual(res.customerDecisionSource, 'EMAIL');
+    assert.strictEqual(res.customerDecisionReceivedAt, '2026-12-10T14:30:00+05:30');
+    assert.strictEqual(res.customerDecisionRecordedBy, 3);
+    assert.strictEqual(res.customerDecisionRecordedAt, '2026-12-11T10:00:00Z');
     const stageCall = executed.find((q) => q.sql.includes('change_project_stage'));
     assert.ok(stageCall);
     assert.strictEqual(stageCall.params[2], 5);
+
+    const histCall = executed.find((q) => q.sql.includes('INSERT INTO public.quotation_history'));
+    const histDetails = JSON.parse(histCall.params[6]);
+    assert.strictEqual(histDetails.customerDecisionSource, 'EMAIL');
+    assert.strictEqual(histDetails.customerDecisionRecordedBy, 3);
+
+    const auditCall = executed.find((q) => q.sql.includes('INSERT INTO public.finance_audit_history'));
+    const auditNew = JSON.parse(auditCall.params[4]);
+    assert.strictEqual(auditNew.customerDecisionSource, 'EMAIL');
+    assert.strictEqual(auditNew.customerDecisionNotes, 'Signed PO attached');
+  });
+
+  it('rejectQuotationByCustomer records decision metadata and mandatory reason, and rejects invalid status', async () => {
+    mockClientQuery = async (sql, params) => {
+      executed.push({ sql, params });
+      if (sql.includes('FROM public.quotations') && sql.includes('FOR UPDATE')) {
+        return { rows: [{ quotation_id: 10, project_id: 2, version_number: 2, quotation_status: 'SENT' }] };
+      }
+      if (sql.includes('UPDATE public.quotations') && sql.includes('REJECTED')) {
+        return { rows: [{ customer_decision_recorded_at: '2026-12-11T11:00:00Z' }] };
+      }
+      if (sql.includes('INSERT INTO public.finance_audit_history')) return { rows: [{ audit_id: 53 }] };
+      return { rows: [] };
+    };
+
+    const res = await quotationService.rejectQuotationByCustomer({
+      userId: 1,
+      role: 'OWNER',
+      quotationId: 10,
+      customerDecisionSource: 'PHONE',
+      customerDecisionReceivedAt: '2026-12-10T16:00',
+      customerDecisionNotes: 'Spoke with procurement',
+      customerRejectionReason: 'Budget exceeded',
+    });
+    assert.strictEqual(res.quotationStatus, 'REJECTED');
+    assert.strictEqual(res.customerDecisionSource, 'PHONE');
+    assert.strictEqual(res.customerDecisionRecordedBy, 1);
+
+    const histCall = executed.find((q) => q.sql.includes('INSERT INTO public.quotation_history'));
+    assert.strictEqual(histCall.params[7], 'Budget exceeded');
+
+    // Invalid status triggers rollback
+    mockClientQuery = async (sql, params) => {
+      executed.push({ sql, params });
+      if (sql.includes('FROM public.quotations') && sql.includes('FOR UPDATE')) {
+        return { rows: [{ quotation_id: 10, project_id: 2, version_number: 2, quotation_status: 'DRAFT' }] };
+      }
+      return { rows: [] };
+    };
+    await assert.rejects(
+      () => quotationService.rejectQuotationByCustomer({
+        userId: 1,
+        role: 'OWNER',
+        quotationId: 10,
+        customerDecisionSource: 'PHONE',
+        customerDecisionReceivedAt: '2026-12-10T16:00',
+        customerRejectionReason: 'Too high',
+      }),
+      (e) => e.statusCode === 409
+    );
+    assert.ok(executed.some((q) => q.sql === 'ROLLBACK'));
   });
 });

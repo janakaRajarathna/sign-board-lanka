@@ -298,6 +298,118 @@ function validateCustomerRejectionReason(reason) {
   return { valid: true, error: null, value: trimmed.length > 0 ? trimmed : null };
 }
 
+const CUSTOMER_DECISION_SOURCES = new Set(['EMAIL', 'PHONE', 'IN_PERSON', 'OTHER']);
+const CUSTOMER_DECISION_SOURCE_LABELS = Object.freeze({
+  EMAIL: 'Email',
+  PHONE: 'Telephone',
+  IN_PERSON: 'In person',
+  OTHER: 'Other',
+});
+const COLOMBO_OFFSET_MS = 330 * 60 * 1000;
+
+function parseColomboDateTimeLocal(rawValue) {
+  if (typeof rawValue !== 'string' || rawValue.trim() === '') {
+    return { valid: false, error: 'Customer decision received date and time is required.', value: null };
+  }
+  const trimmed = rawValue.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (!match) {
+    return { valid: false, error: 'Decision received date and time must be a valid YYYY-MM-DDTHH:MM value.', value: null };
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] !== undefined ? Number(match[6]) : 0;
+
+  if (hour > 23 || minute > 59 || second > 59) {
+    return { valid: false, error: 'Decision received time is invalid.', value: null };
+  }
+
+  const dtCheck = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  if (
+    dtCheck.getUTCFullYear() !== year ||
+    dtCheck.getUTCMonth() !== month - 1 ||
+    dtCheck.getUTCDate() !== day ||
+    dtCheck.getUTCHours() !== hour ||
+    dtCheck.getUTCMinutes() !== minute ||
+    dtCheck.getUTCSeconds() !== second
+  ) {
+    return { valid: false, error: 'Decision received date and time is not a valid calendar date.', value: null };
+  }
+
+  const utcMs = dtCheck.getTime() - COLOMBO_OFFSET_MS;
+  if (utcMs > Date.now()) {
+    return { valid: false, error: 'Customer decision received date and time cannot be in the future.', value: null };
+  }
+
+  const isoColombo = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${String(second).padStart(2, '0')}+05:30`;
+  return { valid: true, error: null, value: isoColombo };
+}
+
+function validateCustomerDecisionInput({
+  customerDecisionSource,
+  customerDecisionReceivedAt,
+  customerDecisionNotes,
+  customerRejectionReason,
+  requireRejectionReason = false,
+} = {}) {
+  const fieldErrors = {};
+
+  const cleanSource = typeof customerDecisionSource === 'string'
+    ? customerDecisionSource.trim().toUpperCase()
+    : '';
+  if (!CUSTOMER_DECISION_SOURCES.has(cleanSource)) {
+    fieldErrors.customerDecisionSource = 'Please select a valid customer decision source (Email, Telephone, In person, or Other).';
+  }
+
+  const receivedCheck = parseColomboDateTimeLocal(customerDecisionReceivedAt);
+  if (!receivedCheck.valid) {
+    fieldErrors.customerDecisionReceivedAt = receivedCheck.error;
+  }
+
+  let cleanNotes = null;
+  if (customerDecisionNotes !== undefined && customerDecisionNotes !== null) {
+    if (typeof customerDecisionNotes !== 'string') {
+      fieldErrors.customerDecisionNotes = 'Decision notes must be text.';
+    } else {
+      const trimmed = customerDecisionNotes.trim();
+      if (trimmed.length > MAX_NOTES_LEN) {
+        fieldErrors.customerDecisionNotes = `Decision notes cannot exceed ${MAX_NOTES_LEN} characters.`;
+      } else if (trimmed.length > 0) {
+        cleanNotes = trimmed;
+      }
+    }
+  }
+
+  let cleanReason = null;
+  if (requireRejectionReason) {
+    if (typeof customerRejectionReason !== 'string' || customerRejectionReason.trim().length === 0) {
+      fieldErrors.customerRejectionReason = 'A rejection reason is required when recording customer rejection.';
+    } else {
+      const trimmedReason = customerRejectionReason.trim();
+      if (trimmedReason.length > MAX_REASON_LEN) {
+        fieldErrors.customerRejectionReason = `Customer rejection reason cannot exceed ${MAX_REASON_LEN} characters.`;
+      } else {
+        cleanReason = trimmedReason;
+      }
+    }
+  }
+
+  return {
+    valid: Object.keys(fieldErrors).length === 0,
+    fieldErrors,
+    value: {
+      customerDecisionSource: CUSTOMER_DECISION_SOURCES.has(cleanSource) ? cleanSource : null,
+      customerDecisionReceivedAt: receivedCheck.valid ? receivedCheck.value : null,
+      customerDecisionNotes: cleanNotes,
+      customerRejectionReason: cleanReason,
+    },
+  };
+}
+
 module.exports = {
   MAX_ITEM_NAME_LEN,
   MAX_DESCRIPTION_LEN,
@@ -305,6 +417,8 @@ module.exports = {
   MAX_REASON_LEN,
   MAX_NUMERIC_SCALED,
   MAX_TOTAL_SCALED,
+  CUSTOMER_DECISION_SOURCES,
+  CUSTOMER_DECISION_SOURCE_LABELS,
   parsePositiveInteger,
   isValidIsoDate,
   todayColomboIso,
@@ -318,4 +432,6 @@ module.exports = {
   validateQuotationItemInput,
   validateRevisionReason,
   validateCustomerRejectionReason,
+  parseColomboDateTimeLocal,
+  validateCustomerDecisionInput,
 };

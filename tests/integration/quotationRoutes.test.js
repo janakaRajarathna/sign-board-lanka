@@ -155,4 +155,78 @@ describe('Quotation Routes Integration', () => {
     assert.strictEqual(res.statusCode, 302);
     assert.strictEqual(res.headers.location, '/quotations/10');
   });
+
+  it('enforces auth, RBAC, CSRF, and server-controlled actor/timestamp on customer decision routes', async () => {
+    const unauth = await sendRequest(server, {
+      method: 'POST', path: '/quotations/10/accept',
+      headers: { Accept: 'application/json' },
+    });
+    assert.strictEqual(unauth.statusCode, 403); // CSRF blocks unauthenticated POST without session
+
+    const { cookie: pmCookie } = await loginAs(server, 'pm@test.local');
+    const pmRes = await sendRequest(server, {
+      method: 'POST', path: '/quotations/10/accept',
+      headers: { Cookie: pmCookie, Accept: 'application/json' },
+    });
+    assert.strictEqual(pmRes.statusCode, 403);
+
+    const { cookie: accCookie } = await loginAs(server, 'accounts@test.local');
+    const accGet = await sendRequest(server, { method: 'GET', path: '/quotations', headers: { Cookie: accCookie, Accept: 'text/html' } });
+    const csrf = /name="_csrf" value="([0-9a-f]{64})"/.exec(accGet.text)[1];
+
+    // Missing metadata rejected with 400
+    const badAccept = await sendRequest(server, {
+      method: 'POST', path: '/quotations/10/accept',
+      headers: { Cookie: accCookie, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({ _csrf: csrf }).toString(),
+    });
+    assert.strictEqual(badAccept.statusCode, 400);
+
+    // Missing rejection reason rejected with 400
+    const badReject = await sendRequest(server, {
+      method: 'POST', path: '/quotations/10/reject',
+      headers: { Cookie: accCookie, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        _csrf: csrf,
+        customerDecisionSource: 'EMAIL',
+        customerDecisionReceivedAt: '2026-12-10T14:30',
+      }).toString(),
+    });
+    assert.strictEqual(badReject.statusCode, 400);
+
+    // Valid accept ignores spoofed recorded_by / recorded_at
+    mockDbQuery = async (sql) => {
+      if (sql.includes('FROM public.quotations') && sql.includes('FOR UPDATE')) {
+        return { rows: [{ quotation_id: 10, project_id: 2, version_number: 1, quotation_status: 'SENT' }] };
+      }
+      if (sql.includes('FROM public.projects p')) {
+        return { rows: [{ project_id: 2, project_status: 'ACTIVE', stage_order: 4 }] };
+      }
+      if (sql.includes('UPDATE public.quotations') && sql.includes('ACCEPTED')) {
+        return { rows: [{ customer_decision_recorded_at: '2026-12-11T12:00:00Z' }] };
+      }
+      if (sql.includes('FROM public.project_stages')) {
+        return { rows: [{ stage_id: 5 }] };
+      }
+      if (sql.includes('INSERT INTO public.finance_audit_history')) return { rows: [{ audit_id: 1 }] };
+      return { rows: [] };
+    };
+
+    const okAccept = await sendRequest(server, {
+      method: 'POST', path: '/quotations/10/accept',
+      headers: { Cookie: accCookie, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        _csrf: csrf,
+        customerDecisionSource: 'EMAIL',
+        customerDecisionReceivedAt: '2026-12-10T14:30',
+        customerDecisionNotes: 'Approved by email',
+        customer_decision_recorded_by: '999',
+        customer_decision_recorded_at: '2000-01-01T00:00:00Z',
+      }).toString(),
+    });
+    assert.strictEqual(okAccept.statusCode, 200);
+    const body = JSON.parse(okAccept.text);
+    assert.strictEqual(body.customerDecisionRecordedBy, 3);
+    assert.strictEqual(body.customerDecisionRecordedAt, '2026-12-11T12:00:00Z');
+  });
 });

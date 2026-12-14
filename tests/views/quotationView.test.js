@@ -92,4 +92,68 @@ describe('Quotation EJS Views', () => {
     assert.ok(!accHtml.includes('Approve Quotation'));
     assert.ok(!accHtml.includes('Request Revision'));
   });
+
+  it('renders customer decision forms on SENT and decision details on ACCEPTED (including historical records)', async () => {
+    const sentHtml = await ejs.renderFile(path.join(viewsDir, 'quotations/detail.ejs'), {
+      user: { userId: 3, fullName: 'Accounts', role: 'ACCOUNTS' },
+      csrfToken: 'c'.repeat(64),
+      quotation: {
+        quotationId: 10,
+        quotationNumber: 'SBL-QUO-0001',
+        projectCode: 'PRJ-003',
+        projectName: 'Mall Sign',
+        customerName: 'Beta',
+        budgetVersionNumber: 1,
+        budgetApprovalStatus: 'APPROVED',
+        versionNumber: 1,
+        quotationDate: '2026-05-01',
+        quotationStatus: 'SENT',
+        currencyCode: 'LKR',
+        subtotal: 1000,
+        taxAmount: 0,
+        totalAmount: 1000,
+        items: [],
+        history: [],
+      },
+      quotationError: null,
+      fieldErrors: {},
+      formValues: {},
+      editingItemId: null,
+      flashMessage: null,
+    });
+    assert.ok(sentHtml.includes('name="customerDecisionSource"'));
+    assert.ok(sentHtml.includes('name="customerDecisionReceivedAt"'));
+    assert.ok(sentHtml.includes('name="customerRejectionReason"'));
+
+    const historicalHtml = await ejs.renderFile(path.join(viewsDir, 'quotations/detail.ejs'), {
+      user: { userId: 1, fullName: 'Owner', role: 'OWNER' },
+      csrfToken: 'c'.repeat(64),
+      quotation: {
+        quotationId: 1,
+        quotationNumber: null,
+        projectCode: 'PRJ-002',
+        projectName: 'Legacy',
+        customerName: 'Acme',
+        budgetVersionNumber: 1,
+        budgetApprovalStatus: 'APPROVED',
+        versionNumber: 1,
+        quotationDate: '2026-01-01',
+        quotationStatus: 'ACCEPTED',
+        acceptedAt: '2026-01-02T10:00:00Z',
+        currencyCode: 'LKR',
+        subtotal: 1000,
+        taxAmount: 0,
+        totalAmount: 1000,
+        items: [],
+        history: [],
+      },
+      quotationError: null,
+      fieldErrors: {},
+      formValues: {},
+      editingItemId: null,
+      flashMessage: null,
+    });
+    assert.ok(historicalHtml.includes('Customer Decision Details'));
+    assert.ok(historicalHtml.includes('Historical customer decision recorded prior to decision metadata tracking'));
+  });
 });

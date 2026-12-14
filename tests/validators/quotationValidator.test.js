@@ -13,6 +13,7 @@ const {
   validateQuotationItemInput,
   validateRevisionReason,
   validateCustomerRejectionReason,
+  validateCustomerDecisionInput,
 } = require('../../src/validators/quotationValidator');
 
 describe('quotationValidator', () => {
@@ -89,5 +90,90 @@ describe('quotationValidator', () => {
     const optText = validateCustomerRejectionReason('Customer chose competitor');
     assert.strictEqual(optText.valid, true);
     assert.strictEqual(optText.value, 'Customer chose competitor');
+  });
+
+  it('validates customer decision sources, Colombo datetime-local, notes, and mandatory rejection reason', () => {
+    for (const src of ['EMAIL', 'PHONE', 'IN_PERSON', 'OTHER']) {
+      const ok = validateCustomerDecisionInput({
+        customerDecisionSource: src,
+        customerDecisionReceivedAt: '2026-12-10T14:30',
+        customerDecisionNotes: 'Confirmed via ' + src,
+      });
+      assert.strictEqual(ok.valid, true);
+      assert.strictEqual(ok.value.customerDecisionSource, src);
+      assert.strictEqual(ok.value.customerDecisionReceivedAt, '2026-12-10T14:30:00+05:30');
+    }
+
+    const badSource = validateCustomerDecisionInput({
+      customerDecisionSource: 'FAX',
+      customerDecisionReceivedAt: '2026-12-10T14:30',
+    });
+    assert.strictEqual(badSource.valid, false);
+    assert.ok(badSource.fieldErrors.customerDecisionSource);
+
+    const missingSource = validateCustomerDecisionInput({
+      customerDecisionReceivedAt: '2026-12-10T14:30',
+    });
+    assert.strictEqual(missingSource.valid, false);
+    assert.ok(missingSource.fieldErrors.customerDecisionSource);
+
+    const missingDt = validateCustomerDecisionInput({ customerDecisionSource: 'EMAIL' });
+    assert.strictEqual(missingDt.valid, false);
+    assert.ok(missingDt.fieldErrors.customerDecisionReceivedAt);
+
+    const badFormat = validateCustomerDecisionInput({
+      customerDecisionSource: 'EMAIL',
+      customerDecisionReceivedAt: '2026/12/10 14:30',
+    });
+    assert.strictEqual(badFormat.valid, false);
+    assert.ok(badFormat.fieldErrors.customerDecisionReceivedAt);
+
+    const badCalendar = validateCustomerDecisionInput({
+      customerDecisionSource: 'EMAIL',
+      customerDecisionReceivedAt: '2026-02-30T10:00',
+    });
+    assert.strictEqual(badCalendar.valid, false);
+    assert.ok(badCalendar.fieldErrors.customerDecisionReceivedAt);
+
+    const futureDt = validateCustomerDecisionInput({
+      customerDecisionSource: 'EMAIL',
+      customerDecisionReceivedAt: '2099-01-01T10:00',
+    });
+    assert.strictEqual(futureDt.valid, false);
+    assert.ok(futureDt.fieldErrors.customerDecisionReceivedAt);
+
+    const longNotes = validateCustomerDecisionInput({
+      customerDecisionSource: 'PHONE',
+      customerDecisionReceivedAt: '2026-12-10T09:15',
+      customerDecisionNotes: 'x'.repeat(2001),
+    });
+    assert.strictEqual(longNotes.valid, false);
+    assert.ok(longNotes.fieldErrors.customerDecisionNotes);
+
+    const missingReason = validateCustomerDecisionInput({
+      customerDecisionSource: 'PHONE',
+      customerDecisionReceivedAt: '2026-12-10T09:15',
+      requireRejectionReason: true,
+    });
+    assert.strictEqual(missingReason.valid, false);
+    assert.ok(missingReason.fieldErrors.customerRejectionReason);
+
+    const blankReason = validateCustomerDecisionInput({
+      customerDecisionSource: 'PHONE',
+      customerDecisionReceivedAt: '2026-12-10T09:15',
+      customerRejectionReason: '   ',
+      requireRejectionReason: true,
+    });
+    assert.strictEqual(blankReason.valid, false);
+    assert.ok(blankReason.fieldErrors.customerRejectionReason);
+
+    const longReason = validateCustomerDecisionInput({
+      customerDecisionSource: 'PHONE',
+      customerDecisionReceivedAt: '2026-12-10T09:15',
+      customerRejectionReason: 'r'.repeat(2001),
+      requireRejectionReason: true,
+    });
+    assert.strictEqual(longReason.valid, false);
+    assert.ok(longReason.fieldErrors.customerRejectionReason);
   });
 });

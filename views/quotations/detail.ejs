@@ -9,6 +9,35 @@
   var editId = typeof editingItemId !== 'undefined' ? editingItemId : null;
   var isOwner = user && user.role === 'OWNER';
   var isDraft = q.quotationStatus === 'DRAFT';
+  var decisionAction = fValues.decisionAction || '';
+
+  var DECISION_SOURCE_LABELS = {
+    EMAIL: 'Email',
+    PHONE: 'Telephone',
+    IN_PERSON: 'In person',
+    OTHER: 'Other',
+  };
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ', ' + dt.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
 
   function formatMoney(val) {
     return (q.currencyCode || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
@@ -253,22 +282,84 @@
     <% } %>
 
     <% if (q.quotationStatus === 'SENT') { %>
-      <form action="/quotations/<%= q.quotationId %>/accept" method="POST">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <button type="submit" class="px-5 py-2.5 bg-secondary-container text-on-secondary-container font-label-lg cursor-pointer">
-          Record Customer Acceptance
-        </button>
-      </form>
-      <form action="/quotations/<%= q.quotationId %>/reject" method="POST" class="flex flex-wrap gap-2 items-end">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <div>
-          <label for="customerRejectionReason" class="block font-label-sm text-on-surface mb-1">Customer Rejection Note (Optional)</label>
-          <input id="customerRejectionReason" name="customerRejectionReason" type="text" maxlength="2000" placeholder="Optional customer feedback" class="h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface min-w-[260px]">
-        </div>
-        <button type="submit" class="h-10 px-4 bg-error-container text-on-error-container font-label-lg cursor-pointer">
-          Record Customer Rejection
-        </button>
-      </form>
+      <div class="w-full grid grid-cols-1 lg:grid-cols-2 gap-space-md">
+        <!-- CUSTOMER ACCEPTANCE FORM -->
+        <form action="/quotations/<%= q.quotationId %>/accept" method="POST" class="p-space-md bg-surface-container border border-outline-variant/40 space-y-space-sm">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface">Record Customer Acceptance</h3>
+          <div>
+            <label for="acceptDecisionSource" class="block font-label-sm text-on-surface mb-1">Decision Source</label>
+            <select id="acceptDecisionSource" name="customerDecisionSource" required class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+              <option value="">Select decision source...</option>
+              <% ['EMAIL', 'PHONE', 'IN_PERSON', 'OTHER'].forEach(function(src) { %>
+                <option value="<%= src %>" <%= decisionAction === 'accept' && fValues.customerDecisionSource === src ? 'selected' : '' %>><%= DECISION_SOURCE_LABELS[src] %></option>
+              <% }); %>
+            </select>
+            <% if (decisionAction === 'accept' && fErrors.customerDecisionSource) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerDecisionSource %></p>
+            <% } %>
+          </div>
+          <div>
+            <label for="acceptDecisionReceivedAt" class="block font-label-sm text-on-surface mb-1">Decision Received Date &amp; Time (Asia/Colombo)</label>
+            <input id="acceptDecisionReceivedAt" name="customerDecisionReceivedAt" type="datetime-local" required value="<%= decisionAction === 'accept' && fValues.customerDecisionReceivedAt ? fValues.customerDecisionReceivedAt : '' %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+            <% if (decisionAction === 'accept' && fErrors.customerDecisionReceivedAt) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerDecisionReceivedAt %></p>
+            <% } %>
+          </div>
+          <div>
+            <label for="acceptDecisionNotes" class="block font-label-sm text-on-surface mb-1">Notes / Reference (Optional)</label>
+            <textarea id="acceptDecisionNotes" name="customerDecisionNotes" rows="2" maxlength="2000" placeholder="Email subject, call reference, or customer notes" class="w-full p-2.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface"><%= decisionAction === 'accept' && fValues.customerDecisionNotes ? fValues.customerDecisionNotes : '' %></textarea>
+            <% if (decisionAction === 'accept' && fErrors.customerDecisionNotes) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerDecisionNotes %></p>
+            <% } %>
+          </div>
+          <button type="submit" class="px-5 py-2.5 bg-secondary-container text-on-secondary-container font-label-lg cursor-pointer">
+            Record Customer Acceptance
+          </button>
+        </form>
+
+        <!-- CUSTOMER REJECTION FORM -->
+        <form action="/quotations/<%= q.quotationId %>/reject" method="POST" class="p-space-md bg-surface-container border border-outline-variant/40 space-y-space-sm">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface">Record Customer Rejection</h3>
+          <div>
+            <label for="rejectDecisionSource" class="block font-label-sm text-on-surface mb-1">Decision Source</label>
+            <select id="rejectDecisionSource" name="customerDecisionSource" required class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+              <option value="">Select decision source...</option>
+              <% ['EMAIL', 'PHONE', 'IN_PERSON', 'OTHER'].forEach(function(src) { %>
+                <option value="<%= src %>" <%= decisionAction === 'reject' && fValues.customerDecisionSource === src ? 'selected' : '' %>><%= DECISION_SOURCE_LABELS[src] %></option>
+              <% }); %>
+            </select>
+            <% if (decisionAction === 'reject' && fErrors.customerDecisionSource) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerDecisionSource %></p>
+            <% } %>
+          </div>
+          <div>
+            <label for="rejectDecisionReceivedAt" class="block font-label-sm text-on-surface mb-1">Decision Received Date &amp; Time (Asia/Colombo)</label>
+            <input id="rejectDecisionReceivedAt" name="customerDecisionReceivedAt" type="datetime-local" required value="<%= decisionAction === 'reject' && fValues.customerDecisionReceivedAt ? fValues.customerDecisionReceivedAt : '' %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+            <% if (decisionAction === 'reject' && fErrors.customerDecisionReceivedAt) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerDecisionReceivedAt %></p>
+            <% } %>
+          </div>
+          <div>
+            <label for="customerRejectionReason" class="block font-label-sm text-on-surface mb-1">Customer Rejection Reason (Required)</label>
+            <textarea id="customerRejectionReason" name="customerRejectionReason" rows="2" maxlength="2000" required placeholder="Reason customer rejected the quotation" class="w-full p-2.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface"><%= decisionAction === 'reject' && fValues.customerRejectionReason ? fValues.customerRejectionReason : '' %></textarea>
+            <% if (decisionAction === 'reject' && fErrors.customerRejectionReason) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerRejectionReason %></p>
+            <% } %>
+          </div>
+          <div>
+            <label for="rejectDecisionNotes" class="block font-label-sm text-on-surface mb-1">Notes / Reference (Optional)</label>
+            <textarea id="rejectDecisionNotes" name="customerDecisionNotes" rows="2" maxlength="2000" placeholder="Additional context or reference" class="w-full p-2.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface"><%= decisionAction === 'reject' && fValues.customerDecisionNotes ? fValues.customerDecisionNotes : '' %></textarea>
+            <% if (decisionAction === 'reject' && fErrors.customerDecisionNotes) { %>
+              <p class="mt-1 font-label-sm text-error"><%= fErrors.customerDecisionNotes %></p>
+            <% } %>
+          </div>
+          <button type="submit" class="px-5 py-2.5 bg-error-container text-on-error-container font-label-lg cursor-pointer">
+            Record Customer Rejection
+          </button>
+        </form>
+      </div>
     <% } %>
 
     <% if (q.quotationStatus === 'REJECTED' && !q.hasActiveSuccessor) { %>
@@ -283,6 +374,49 @@
       </form>
     <% } %>
   </div>
+
+  <!-- CUSTOMER DECISION DETAILS -->
+  <% if (q.quotationStatus === 'ACCEPTED' || (q.quotationStatus === 'REJECTED' && (q.customerDecisionSource || q.customerRejectedAt || q.customerRejectionReason))) { %>
+    <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-sm">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Customer Decision Details</h2>
+      <% if (q.customerDecisionSource || q.customerDecisionReceivedAt || q.customerDecisionRecordedAt || q.customerDecisionRecordedByName) { %>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+            <div class="font-label-sm text-outline uppercase">Decision Source</div>
+            <div class="font-body-md text-on-surface mt-1"><%= DECISION_SOURCE_LABELS[q.customerDecisionSource] || q.customerDecisionSource || '—' %></div>
+          </div>
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+            <div class="font-label-sm text-outline uppercase">Customer Communicated At</div>
+            <div class="font-code-tabular text-body-sm text-on-surface mt-1"><%= fmtDateTime(q.customerDecisionReceivedAt) %></div>
+          </div>
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+            <div class="font-label-sm text-outline uppercase">Recorded In ERP At</div>
+            <div class="font-code-tabular text-body-sm text-on-surface mt-1"><%= fmtDateTime(q.customerDecisionRecordedAt) %></div>
+          </div>
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30">
+            <div class="font-label-sm text-outline uppercase">Recorded By</div>
+            <div class="font-body-md text-on-surface mt-1"><%= q.customerDecisionRecordedByName || (q.customerDecisionRecordedBy ? ('User #' + q.customerDecisionRecordedBy) : '—') %></div>
+          </div>
+        </div>
+        <% if (q.customerDecisionNotes) { %>
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 font-body-sm text-on-surface">
+            <strong class="font-label-sm text-outline uppercase block mb-1">Decision Notes / Reference</strong>
+            <%= q.customerDecisionNotes %>
+          </div>
+        <% } %>
+      <% } else { %>
+        <p class="font-body-sm text-on-surface-variant">
+          Historical customer decision recorded prior to decision metadata tracking<%= q.acceptedAt ? (' (' + fmtDateTime(q.acceptedAt) + ')') : '' %>.
+        </p>
+      <% } %>
+      <% if (q.customerRejectionReason) { %>
+        <div class="p-space-sm bg-error-container/30 border border-error/30 font-body-sm text-on-surface">
+          <strong class="font-label-sm text-error uppercase block mb-1">Customer Rejection Reason</strong>
+          <%= q.customerRejectionReason %>
+        </div>
+      <% } %>
+    </div>
+  <% } %>
 
   <!-- HISTORY -->
   <div class="bg-surface-container-low border border-outline-variant/30 p-space-md">

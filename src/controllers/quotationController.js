@@ -505,12 +505,16 @@ async function postAcceptQuotation(req, res, next) {
   const user = requireAuthorizedUser(req, res);
   if (!user) return;
   const quotationId = parsePositiveInteger(req.params?.quotationId);
+  const body = req.body || {};
 
   try {
     const result = await quotationService.acceptQuotation({
       userId: user.userId,
       role: user.role,
       quotationId,
+      customerDecisionSource: body.customerDecisionSource,
+      customerDecisionReceivedAt: body.customerDecisionReceivedAt,
+      customerDecisionNotes: body.customerDecisionNotes,
     });
     if (wantsJson(req)) return res.json(result);
     setFlash(req, 'Customer acceptance recorded. Project advanced to Stage 5 (Advance Payment).');
@@ -522,6 +526,8 @@ async function postAcceptQuotation(req, res, next) {
         user,
         statusCode: qErr.statusCode,
         quotationError: qErr.message,
+        fieldErrors: qErr.fieldErrors,
+        formValues: { ...body, decisionAction: 'accept' },
       })
     );
   }
@@ -538,6 +544,9 @@ async function postRejectQuotationByCustomer(req, res, next) {
       userId: user.userId,
       role: user.role,
       quotationId,
+      customerDecisionSource: body.customerDecisionSource,
+      customerDecisionReceivedAt: body.customerDecisionReceivedAt,
+      customerDecisionNotes: body.customerDecisionNotes,
       customerRejectionReason: body.customerRejectionReason,
     });
     if (wantsJson(req)) return res.json(result);
@@ -551,7 +560,7 @@ async function postRejectQuotationByCustomer(req, res, next) {
         statusCode: qErr.statusCode,
         quotationError: qErr.message,
         fieldErrors: qErr.fieldErrors,
-        formValues: body,
+        formValues: { ...body, decisionAction: 'reject' },
       })
     );
   }
