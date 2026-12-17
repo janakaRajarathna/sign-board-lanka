@@ -1,0 +1,204 @@
+<%
+  var d = data || {};
+  var invoices = Array.isArray(d.invoices) ? d.invoices : [];
+  var pagination = d.pagination || { page: 1, pageSize: 15, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '' };
+  var projectCandidates = typeof candidates !== 'undefined' && Array.isArray(candidates) ? candidates : [];
+  var errMsg = typeof invoiceError !== 'undefined' ? invoiceError : null;
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+
+  function formatMoney(currency, val) {
+    return (currency || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function formatDate(val) {
+    if (!val) return '—';
+    try {
+      const dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Invoice Management' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'invoices' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Invoice Management</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Issue a single final tax invoice per eligible project after accepted quotation and Owner-verified installation completion.
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm text-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <!-- FINAL INVOICE ISSUANCE CANDIDATES -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Final Invoice Issuance Eligibility</h2>
+      <span class="font-label-sm text-label-sm uppercase text-outline">Issued invoices are immutable · No advance invoices</span>
+    </div>
+
+    <% if (projectCandidates.length === 0) { %>
+      <p class="font-body-sm text-on-surface-variant">
+        All active projects already have a final invoice or no active projects are awaiting invoicing.
+      </p>
+    <% } else { %>
+      <div class="w-full overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-surface-container font-label-sm text-label-sm uppercase tracking-wider text-outline">
+              <th class="p-space-sm">Project</th>
+              <th class="p-space-sm">Customer</th>
+              <th class="p-space-sm">Stage</th>
+              <th class="p-space-sm">Accepted Quotation</th>
+              <th class="p-space-sm">Eligibility / Blocking Reasons</th>
+              <th class="p-space-sm text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20 font-body-sm">
+            <% projectCandidates.forEach(function(c) { %>
+              <tr class="<%= String(fValues.projectId || '') === String(c.projectId) ? 'bg-surface-container-high/50' : '' %>">
+                <td class="p-space-sm whitespace-nowrap">
+                  <span class="font-code-tabular text-secondary font-semibold"><%= c.projectCode %></span>
+                  <span class="block text-xs text-on-surface-variant"><%= c.projectName %></span>
+                </td>
+                <td class="p-space-sm text-on-surface whitespace-nowrap"><%= c.customerName %></td>
+                <td class="p-space-sm text-on-surface-variant whitespace-nowrap">Stage <%= c.stageOrder %>: <%= c.stageName %></td>
+                <td class="p-space-sm font-code-tabular whitespace-nowrap">
+                  <% if (c.quotationNumber) { %>
+                    <span class="text-on-surface"><%= c.quotationNumber %></span>
+                    <span class="block text-xs text-outline"><%= formatMoney(c.currencyCode, c.quotationTotal) %></span>
+                  <% } else { %>
+                    <span class="text-outline">None</span>
+                  <% } %>
+                </td>
+                <td class="p-space-sm">
+                  <% if (c.eligible) { %>
+                    <span class="px-2 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm uppercase">Eligible for Final Invoice</span>
+                  <% } else { %>
+                    <ul class="list-disc list-inside text-xs text-error space-y-0.5">
+                      <% c.blockingReasons.forEach(function(reason) { %>
+                        <li><%= reason %></li>
+                      <% }); %>
+                    </ul>
+                  <% } %>
+                </td>
+                <td class="p-space-sm text-right whitespace-nowrap">
+                  <% if (c.eligible) { %>
+                    <form action="/invoices" method="POST" class="inline">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="projectId" value="<%= c.projectId %>">
+                      <button type="submit" class="px-3 py-1.5 bg-primary-container hover:bg-secondary-container text-on-primary font-label-sm uppercase cursor-pointer">
+                        Issue Final Invoice
+                      </button>
+                    </form>
+                  <% } else { %>
+                    <span class="font-label-sm uppercase text-outline">Not Eligible</span>
+                  <% } %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+
+  <!-- ISSUED INVOICES LIST -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Issued Final Invoices (<%= totalCount %>)</h2>
+      <form action="/invoices" method="GET" class="flex items-center gap-space-xs">
+        <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search invoice #, project, customer..." class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+        <button type="submit" class="h-9 px-3 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase cursor-pointer">Search</button>
+      </form>
+    </div>
+
+    <div class="w-full overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-surface-container font-label-sm text-label-sm uppercase tracking-wider text-outline">
+            <th class="p-space-sm">Invoice #</th>
+            <th class="p-space-sm">Project</th>
+            <th class="p-space-sm">Customer</th>
+            <th class="p-space-sm">Issue Date</th>
+            <th class="p-space-sm text-right">Total</th>
+            <th class="p-space-sm text-right">Effective Advance</th>
+            <th class="p-space-sm text-right">Outstanding</th>
+            <th class="p-space-sm">Status</th>
+            <th class="p-space-sm text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-outline-variant/20 font-body-sm">
+          <% if (invoices.length === 0) { %>
+            <tr>
+              <td colspan="9" class="p-space-md text-center text-outline">No final invoices issued yet.</td>
+            </tr>
+          <% } else { %>
+            <% invoices.forEach(function(inv) { %>
+              <tr class="hover:bg-surface-container/60">
+                <td class="p-space-sm font-code-tabular text-primary font-semibold whitespace-nowrap">
+                  <a href="/invoices/<%= inv.invoiceId %>" class="hover:underline"><%= inv.invoiceNumber %></a>
+                </td>
+                <td class="p-space-sm whitespace-nowrap">
+                  <span class="font-code-tabular text-secondary"><%= inv.projectCode %></span>
+                  <span class="block text-xs text-on-surface-variant"><%= inv.projectName %></span>
+                </td>
+                <td class="p-space-sm text-on-surface whitespace-nowrap"><%= inv.customerName %></td>
+                <td class="p-space-sm font-code-tabular text-outline whitespace-nowrap"><%= formatDate(inv.invoiceDate) %></td>
+                <td class="p-space-sm text-right font-code-tabular text-on-surface whitespace-nowrap"><%= formatMoney(inv.currencyCode, inv.totalAmount) %></td>
+                <td class="p-space-sm text-right font-code-tabular text-outline whitespace-nowrap"><%= formatMoney(inv.currencyCode, inv.advancePaid) %></td>
+                <td class="p-space-sm text-right font-code-tabular font-semibold text-primary whitespace-nowrap"><%= formatMoney(inv.currencyCode, inv.balanceAmount) %></td>
+                <td class="p-space-sm whitespace-nowrap">
+                  <span class="px-1.5 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm uppercase"><%= inv.invoiceStatus %></span>
+                </td>
+                <td class="p-space-sm text-right whitespace-nowrap">
+                  <a href="/invoices/<%= inv.invoiceId %>" class="px-2 py-1 bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface font-label-sm uppercase">View</a>
+                </td>
+              </tr>
+            <% }); %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if (totalPages > 1) { %>
+      <div class="flex items-center justify-between pt-space-sm border-t border-outline-variant/20 font-body-sm">
+        <span class="text-outline">Page <%= currentPage %> of <%= totalPages %></span>
+        <div class="flex gap-space-xs">
+          <% if (currentPage > 1) { %>
+            <a href="/invoices?page=<%= currentPage - 1 %>&search=<%= encodeURIComponent(filters.search || '') %>" class="px-3 py-1 bg-surface-container-high text-on-surface">Previous</a>
+          <% } %>
+          <% if (currentPage < totalPages) { %>
+            <a href="/invoices?page=<%= currentPage + 1 %>&search=<%= encodeURIComponent(filters.search || '') %>" class="px-3 py-1 bg-surface-container-high text-on-surface">Next</a>
+          <% } %>
+        </div>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

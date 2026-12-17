@@ -8,6 +8,8 @@ const ISO_4217_CURRENCIES = new Set(
     : ['LKR', 'USD', 'EUR', 'GBP', 'INR', 'AUD', 'SGD', 'JPY']
 );
 
+const MAX_PG_BIGINT = 9223372036854775807n;
+
 const LIMITS = {
   MAX_TAX_NAME_LEN: 50,
   MAX_PAYMENT_TERMS_LEN: 2000,
@@ -27,6 +29,26 @@ function parsePositiveInteger(value) {
     }
     const num = Number(trimmed);
     return num > 0 && Number.isSafeInteger(num) ? num : null;
+  }
+  return null;
+}
+
+function parsePositiveBigIntString(value) {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value > 0 && Number.isSafeInteger(value)
+      ? String(value)
+      : null;
+  }
+  if (typeof value === 'bigint') {
+    return value > 0n && value <= MAX_PG_BIGINT ? value.toString() : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return null;
+    }
+    const asBigInt = BigInt(trimmed);
+    return asBigInt > 0n && asBigInt <= MAX_PG_BIGINT ? asBigInt.toString() : null;
   }
   return null;
 }
@@ -217,6 +239,8 @@ module.exports = {
   ALLOWED_PAYMENT_METHODS,
   ISO_4217_CURRENCIES,
   LIMITS,
+  MAX_PG_BIGINT,
   parsePositiveInteger,
+  parsePositiveBigIntString,
   validateFinanceSettings,
 };

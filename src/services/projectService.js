@@ -769,6 +769,7 @@ async function cancelProject(projectId, ownerUserId, reason) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [String(parsedOwnerId)]);
 
     // change_project_status is SECURITY DEFINER — it handles:
     //   1. Row-level FOR UPDATE lock on the project

@@ -11,6 +11,9 @@
   var designsActive = currentPath === 'designs' || currentPath === 'designs-detail';
   var budgetsActive = currentPath === 'budgets' || currentPath === 'budgets-detail';
   var quotationsActive = currentPath === 'quotations' || currentPath === 'quotations-detail';
+  var invoicesActive = currentPath === 'invoices' || currentPath === 'invoices-detail';
+  var paymentsActive = currentPath === 'payments' || currentPath === 'payments-detail';
+  var productionApprovalsActive = currentPath === 'production-approvals';
   var financeSettingsActive = currentPath === 'finance-settings';
 %>
 <body class="bg-surface font-body-md text-on-surface antialiased">
@@ -77,6 +80,26 @@
           <span class="material-symbols-outlined text-[18px]">request_quote</span>
           <span class="font-body-md text-body-md"><%= isAccounts ? 'Quotation Management' : 'Quotations' %></span>
         </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= invoicesActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/invoices"
+           <% if (invoicesActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">receipt_long</span>
+          <span class="font-body-md text-body-md"><%= isAccounts ? 'Invoice Management' : 'Invoices' %></span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= paymentsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/payments"
+           <% if (paymentsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">payments</span>
+          <span class="font-body-md text-body-md"><%= isAccounts ? 'Payment Management' : 'Payments' %></span>
+        </a>
+        <% if (isOwner) { %>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= productionApprovalsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/production-approvals"
+           <% if (productionApprovalsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">verified_user</span>
+          <span class="font-body-md text-body-md">Production Approvals</span>
+        </a>
+        <% } %>
         <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= financeSettingsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
            href="/finance/settings"
            <% if (financeSettingsActive) { %>aria-current="page"<% } %>>

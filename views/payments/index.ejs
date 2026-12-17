@@ -1,0 +1,351 @@
+<%
+  var d = data || {};
+  var payments = Array.isArray(d.payments) ? d.payments : [];
+  var pagination = d.pagination || { page: 1, pageSize: 15, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', paymentType: '' };
+  var eligible = typeof eligibleProjects !== 'undefined' && Array.isArray(eligibleProjects) ? eligibleProjects : [];
+  var errMsg = typeof paymentError !== 'undefined' ? paymentError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var idempKey = typeof idempotencyKey === 'string' ? idempotencyKey : '';
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+
+  function formatMoney(currency, val) {
+    return (currency || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function formatDateTime(val) {
+    if (!val) return '—';
+    try {
+      const dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' +
+        dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return String(val);
+    }
+  }
+
+  function reversalBadge(status) {
+    if (status === 'APPROVED') return { label: 'REVERSED', cls: 'bg-error-container text-on-error-container' };
+    if (status === 'PENDING') return { label: 'REVERSAL PENDING', cls: 'bg-tertiary-container text-on-tertiary-container' };
+    if (status === 'REJECTED') return { label: 'RECORDED (REV. REJECTED)', cls: 'bg-secondary-container text-on-secondary-container' };
+    return { label: 'RECORDED', cls: 'bg-secondary-container text-on-secondary-container' };
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Payment Management' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'payments' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Payment Management</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Record immutable customer advance and final payments, and track payment reversal status.
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm text-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <!-- RECORD PAYMENT FORM -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm mb-space-md">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Record Customer Payment</h2>
+      <span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Pre-invoice ADVANCE supported · FINAL requires issued invoice</span>
+    </div>
+
+    <% if (eligible.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        No active projects with an accepted quotation are currently available for payment recording.
+      </p>
+    <% } else { %>
+      <form action="/payments" method="POST" id="recordPaymentForm" class="space-y-space-md">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="idempotencyKey" id="idempotencyKeyInput" value="<%= idempKey %>">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-space-md">
+          <!-- Project -->
+          <div class="md:col-span-2 lg:col-span-1">
+            <label for="projectId" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Project</label>
+            <select name="projectId" id="projectId" required class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+              <option value="">Select project...</option>
+              <% eligible.forEach(function(p) { %>
+                <option
+                  value="<%= p.projectId %>"
+                  data-currency="<%= p.currencyCode %>"
+                  data-quotation-total="<%= p.quotationTotal %>"
+                  data-required-advance="<%= p.requiredAdvanceAmount %>"
+                  data-effective-advance="<%= p.effectiveAdvanceAmount %>"
+                  data-remaining-eligible="<%= p.remainingEligibleAmount %>"
+                  data-has-invoice="<%= p.hasInvoice ? 'true' : 'false' %>"
+                  data-invoice-number="<%= p.invoiceNumber || '' %>"
+                  <%= String(fValues.projectId || '') === String(p.projectId) ? 'selected' : '' %>>
+                  <%= p.projectCode %> — <%= p.projectName %> (<%= p.customerName %>) <%= p.hasInvoice ? '[' + p.invoiceNumber + ']' : '[Pre-Invoice]' %>
+                </option>
+              <% }); %>
+            </select>
+            <% if (fErrors.projectId) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.projectId %></p>
+            <% } %>
+          </div>
+
+          <!-- Payment Type -->
+          <div>
+            <label for="paymentType" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Payment Type</label>
+            <select name="paymentType" id="paymentType" required class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+              <option value="ADVANCE" <%= (fValues.paymentType || 'ADVANCE') === 'ADVANCE' ? 'selected' : '' %>>ADVANCE</option>
+              <option value="FINAL" <%= fValues.paymentType === 'FINAL' ? 'selected' : '' %>>FINAL (Requires Invoice)</option>
+            </select>
+            <% if (fErrors.paymentType) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.paymentType %></p>
+            <% } %>
+          </div>
+
+          <!-- Payment Method -->
+          <div>
+            <label for="paymentMethod" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Payment Method</label>
+            <select name="paymentMethod" id="paymentMethod" required class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+              <option value="BANK_TRANSFER" <%= (fValues.paymentMethod || 'BANK_TRANSFER') === 'BANK_TRANSFER' ? 'selected' : '' %>>BANK_TRANSFER</option>
+              <option value="CASH" <%= fValues.paymentMethod === 'CASH' ? 'selected' : '' %>>CASH</option>
+              <option value="CHEQUE" <%= fValues.paymentMethod === 'CHEQUE' ? 'selected' : '' %>>CHEQUE</option>
+              <option value="OTHER" <%= fValues.paymentMethod === 'OTHER' ? 'selected' : '' %>>OTHER</option>
+            </select>
+            <% if (fErrors.paymentMethod) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.paymentMethod %></p>
+            <% } %>
+          </div>
+
+          <!-- Amount -->
+          <div>
+            <label for="amount" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Amount</label>
+            <input type="number" step="0.01" min="0.01" name="amount" id="amount" required
+              value="<%= fValues.amount || '' %>"
+              placeholder="0.00"
+              class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface font-code-tabular text-body-sm">
+            <% if (fErrors.amount) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.amount %></p>
+            <% } %>
+          </div>
+
+          <!-- Payment Date (Optional) -->
+          <div>
+            <label for="paymentDate" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Payment Date/Time (Optional)</label>
+            <input type="datetime-local" name="paymentDate" id="paymentDate"
+              value="<%= fValues.paymentDate || '' %>"
+              class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface font-code-tabular text-body-sm">
+            <% if (fErrors.paymentDate) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.paymentDate %></p>
+            <% } %>
+          </div>
+
+          <!-- Reference Number -->
+          <div>
+            <label for="referenceNumber" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Reference Number (Optional)</label>
+            <input type="text" name="referenceNumber" id="referenceNumber" maxlength="150"
+              value="<%= fValues.referenceNumber || '' %>"
+              placeholder="e.g., BT-884920 or Cheque #"
+              class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+            <% if (fErrors.referenceNumber) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.referenceNumber %></p>
+            <% } %>
+          </div>
+
+          <!-- Notes -->
+          <div class="md:col-span-2 lg:col-span-3">
+            <label for="notes" class="block font-label-sm text-label-sm uppercase tracking-wider text-outline mb-1">Notes (Optional)</label>
+            <textarea name="notes" id="notes" rows="2" maxlength="2000"
+              placeholder="Optional payment remarks..."
+              class="w-full p-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm"><%= fValues.notes || '' %></textarea>
+            <% if (fErrors.notes) { %>
+              <p class="text-error text-body-sm mt-1"><%= fErrors.notes %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <!-- Project Financial Context Summary -->
+        <div id="projectFinancialSummary" class="grid grid-cols-2 lg:grid-cols-4 gap-space-sm p-space-sm bg-surface-container border border-outline-variant/30">
+          <div>
+            <span class="block font-label-sm text-label-sm uppercase text-outline">Accepted Quotation Total</span>
+            <span id="summaryQuotationTotal" class="font-code-tabular font-semibold text-on-surface">—</span>
+          </div>
+          <div>
+            <span class="block font-label-sm text-label-sm uppercase text-outline">Required 30% Advance</span>
+            <span id="summaryRequiredAdvance" class="font-code-tabular font-semibold text-on-surface">—</span>
+          </div>
+          <div>
+            <span class="block font-label-sm text-label-sm uppercase text-outline">Effective Advance Paid</span>
+            <span id="summaryEffectiveAdvance" class="font-code-tabular font-semibold text-secondary">—</span>
+          </div>
+          <div>
+            <span class="block font-label-sm text-label-sm uppercase text-outline">Remaining Eligible Amount</span>
+            <span id="summaryRemainingEligible" class="font-code-tabular font-semibold text-primary">—</span>
+          </div>
+        </div>
+
+        <p id="finalInvoiceWarning" class="hidden px-space-sm py-space-xs bg-error-container/30 text-error font-body-sm text-body-sm border-l-2 border-error">
+          FINAL payments cannot be recorded before a final invoice has been issued for this project. Select ADVANCE or issue the final invoice first.
+        </p>
+
+        <div class="flex items-center justify-end">
+          <button type="submit" id="submitPaymentBtn" class="px-space-md py-space-sm bg-primary-container hover:bg-secondary-container text-on-primary font-label-md text-label-md uppercase tracking-wider cursor-pointer">
+            Record Payment
+          </button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- PAYMENT LEDGER LIST -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Recorded Payments (<%= totalCount %>)</h2>
+      <form action="/payments" method="GET" class="flex flex-wrap items-center gap-space-xs">
+        <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search payment #, project, customer..." class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+        <select name="paymentType" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+          <option value="">All Types</option>
+          <option value="ADVANCE" <%= filters.paymentType === 'ADVANCE' ? 'selected' : '' %>>ADVANCE</option>
+          <option value="FINAL" <%= filters.paymentType === 'FINAL' ? 'selected' : '' %>>FINAL</option>
+        </select>
+        <button type="submit" class="h-9 px-3 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm uppercase cursor-pointer">Filter</button>
+      </form>
+    </div>
+
+    <div class="w-full overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-surface-container font-label-sm text-label-sm uppercase tracking-wider text-outline">
+            <th class="p-space-sm">Payment #</th>
+            <th class="p-space-sm">Project</th>
+            <th class="p-space-sm">Customer</th>
+            <th class="p-space-sm">Type</th>
+            <th class="p-space-sm text-right">Amount</th>
+            <th class="p-space-sm">Method</th>
+            <th class="p-space-sm">Date</th>
+            <th class="p-space-sm">Status</th>
+            <th class="p-space-sm text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-outline-variant/20 font-body-sm text-body-sm">
+          <% if (payments.length === 0) { %>
+            <tr>
+              <td colspan="9" class="p-space-md text-center text-outline">No payments recorded yet.</td>
+            </tr>
+          <% } else { %>
+            <% payments.forEach(function(pay) { var st = reversalBadge(pay.reversalStatus); %>
+              <tr class="hover:bg-surface-container/60">
+                <td class="p-space-sm font-code-tabular text-primary font-semibold whitespace-nowrap">
+                  <a href="/payments/<%= pay.paymentId %>" class="hover:underline"><%= pay.paymentNumber %></a>
+                </td>
+                <td class="p-space-sm whitespace-nowrap">
+                  <span class="font-code-tabular text-secondary"><%= pay.projectCode %></span>
+                  <span class="text-on-surface-variant block text-xs"><%= pay.projectName %></span>
+                </td>
+                <td class="p-space-sm text-on-surface whitespace-nowrap"><%= pay.customerName %></td>
+                <td class="p-space-sm whitespace-nowrap">
+                  <span class="px-1.5 py-0.5 bg-surface-container-highest text-on-surface font-label-sm uppercase"><%= pay.paymentType %></span>
+                </td>
+                <td class="p-space-sm text-right font-code-tabular font-semibold text-on-surface whitespace-nowrap">
+                  <%= formatMoney(pay.currencyCode, pay.amount) %>
+                </td>
+                <td class="p-space-sm whitespace-nowrap"><%= pay.paymentMethod %></td>
+                <td class="p-space-sm font-code-tabular text-outline whitespace-nowrap"><%= formatDateTime(pay.paymentDate) %></td>
+                <td class="p-space-sm whitespace-nowrap">
+                  <span class="px-1.5 py-0.5 font-label-sm uppercase <%= st.cls %>"><%= st.label %></span>
+                </td>
+                <td class="p-space-sm text-right whitespace-nowrap">
+                  <a href="/payments/<%= pay.paymentId %>" class="px-2 py-1 bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface font-label-sm uppercase">View</a>
+                </td>
+              </tr>
+            <% }); %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+
+    <% if (totalPages > 1) { %>
+      <div class="flex items-center justify-between pt-space-sm border-t border-outline-variant/20 font-body-sm">
+        <span class="text-outline">Page <%= currentPage %> of <%= totalPages %></span>
+        <div class="flex gap-space-xs">
+          <% if (currentPage > 1) { %>
+            <a href="/payments?page=<%= currentPage - 1 %>&search=<%= encodeURIComponent(filters.search || '') %>&paymentType=<%= encodeURIComponent(filters.paymentType || '') %>" class="px-3 py-1 bg-surface-container-high text-on-surface">Previous</a>
+          <% } %>
+          <% if (currentPage < totalPages) { %>
+            <a href="/payments?page=<%= currentPage + 1 %>&search=<%= encodeURIComponent(filters.search || '') %>&paymentType=<%= encodeURIComponent(filters.paymentType || '') %>" class="px-3 py-1 bg-surface-container-high text-on-surface">Next</a>
+          <% } %>
+        </div>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const projectSelect = document.getElementById('projectId');
+    const typeSelect = document.getElementById('paymentType');
+    const finalWarning = document.getElementById('finalInvoiceWarning');
+    const submitBtn = document.getElementById('submitPaymentBtn');
+    const qTotalEl = document.getElementById('summaryQuotationTotal');
+    const reqAdvEl = document.getElementById('summaryRequiredAdvance');
+    const effAdvEl = document.getElementById('summaryEffectiveAdvance');
+    const remEl = document.getElementById('summaryRemainingEligible');
+
+    function fmt(currency, val) {
+      return (currency || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    }
+
+    function updateSummary() {
+      if (!projectSelect) return;
+      const opt = projectSelect.options[projectSelect.selectedIndex];
+      if (!opt || !opt.value) {
+        qTotalEl.textContent = '—';
+        reqAdvEl.textContent = '—';
+        effAdvEl.textContent = '—';
+        remEl.textContent = '—';
+        if (finalWarning) finalWarning.classList.add('hidden');
+        if (submitBtn) submitBtn.disabled = false;
+        return;
+      }
+
+      const currency = opt.dataset.currency || 'LKR';
+      const hasInvoice = opt.dataset.hasInvoice === 'true';
+      qTotalEl.textContent = fmt(currency, opt.dataset.quotationTotal);
+      reqAdvEl.textContent = fmt(currency, opt.dataset.requiredAdvance);
+      effAdvEl.textContent = fmt(currency, opt.dataset.effectiveAdvance);
+      remEl.textContent = fmt(currency, opt.dataset.remainingEligible);
+
+      const isFinalBlocked = typeSelect && typeSelect.value === 'FINAL' && !hasInvoice;
+      if (finalWarning) {
+        finalWarning.classList.toggle('hidden', !isFinalBlocked);
+      }
+      if (submitBtn) {
+        submitBtn.disabled = isFinalBlocked;
+      }
+    }
+
+    if (projectSelect) projectSelect.addEventListener('change', updateSummary);
+    if (typeSelect) typeSelect.addEventListener('change', updateSummary);
+    updateSummary();
+  })();
+</script>
+
+<%- include('../partials/project-shell-end') %>

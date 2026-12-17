@@ -9,6 +9,9 @@ const budgetController = require('../controllers/budgetController');
 const designController = require('../controllers/designController');
 const financeSettingsController = require('../controllers/financeSettingsController');
 const quotationController = require('../controllers/quotationController');
+const paymentController = require('../controllers/paymentController');
+const invoiceController = require('../controllers/invoiceController');
+const productionApprovalController = require('../controllers/productionApprovalController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
@@ -273,6 +276,79 @@ router.post(
   quotationController.postCreateRevision
 );
 
+// Payments & Reversals – OWNER & ACCOUNTS record/request; OWNER-only approve/reject reversals; PM excluded
+router.get(
+  '/payments',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  paymentController.getPayments
+);
+
+router.post(
+  '/payments',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  paymentController.postCreatePayment
+);
+
+router.get(
+  '/payments/:paymentId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  paymentController.getPaymentDetails
+);
+
+router.post(
+  '/payments/:paymentId/reversal',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  paymentController.postRequestReversal
+);
+
+router.post(
+  '/payments/:paymentId/reversal/approve',
+  requireAuth,
+  requireRole('OWNER'),
+  paymentController.postApproveReversal
+);
+
+router.post(
+  '/payments/:paymentId/reversal/reject',
+  requireAuth,
+  requireRole('OWNER'),
+  paymentController.postRejectReversal
+);
+
+// Final Invoices – OWNER & ACCOUNTS view/issue; PM excluded
+router.get(
+  '/invoices',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  invoiceController.getInvoices
+);
+
+router.post(
+  '/invoices',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  invoiceController.postCreateInvoice
+);
+
+router.get(
+  '/invoices/:invoiceId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  invoiceController.getInvoiceDetails
+);
+
+// Production Special Approvals – OWNER only
+router.get(
+  '/production-approvals',
+  requireAuth,
+  requireRole('OWNER'),
+  productionApprovalController.getProductionApprovals
+);
+
 // New project registration form & supporting OWNER-only endpoints (registered BEFORE /projects/:projectId)
 router.get(
   '/projects/new',
@@ -309,6 +385,14 @@ router.post(
   requireRole('OWNER'),
   requireProjectAccess(),
   projectController.postCancelProject
+);
+
+// Special Production Approval (OWNER only, registered BEFORE /projects/:projectId catch-all)
+router.post(
+  '/projects/:projectId/production-approval',
+  requireAuth,
+  requireRole('OWNER'),
+  productionApprovalController.postCreateProductionApproval
 );
 
 // Project detail (PM assignment enforced by requireProjectAccess)

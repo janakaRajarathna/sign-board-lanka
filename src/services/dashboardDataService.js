@@ -597,14 +597,16 @@ async function getPmDashboardData(pmUserId) {
  *   - pendingQuotationsCount: DRAFT + SENT quotations.
  *   - totalOutstandingBalance: sum of balance_amount across invoices with balance_amount > 0.
  *   - unpaidInvoicesCount: count of invoices with balance_amount > 0.
- *   - paymentsReceivedThisMonth: sum of payments in current calendar month (Asia/Colombo timezone).
- *   - paymentCountThisMonth: count of payments in current calendar month (Asia/Colombo timezone).
+ *   - paymentsReceivedThisMonth: gross sum of payments in current calendar month (Asia/Colombo timezone).
+ *   - netEffectivePaymentsThisMonth: net sum of payments in current calendar month excluding APPROVED reversals.
+ *   - paymentCountThisMonth: gross count of payments in current calendar month (Asia/Colombo timezone).
+ *   - effectivePaymentCountThisMonth: count of non-reversed payments in current calendar month.
  * - Identifies actionable financial tasks:
  *   - BUDGET_PREP: Active Stage 4 project without a budget.
  *   - QUOTATION_DRAFT: Active Stage 4 project with DRAFT quotation (latest version only).
- *   - ISSUE_ADVANCE_INVOICE: Active Stage 5 project with ACCEPTED quotation and no invoice.
- *   - COLLECT_ADVANCE: Active Stage 5 project with invoice and advance paid < 30% of tax-inclusive total.
- *   - COLLECT_FINAL: Active Stage 8 project with invoice balance > 0.
+ *   - COLLECT_ADVANCE: Active Stage 5 project with ACCEPTED quotation (before or after invoice) where effective advance < 30% of tax-inclusive quotation total.
+ *   - ISSUE_FINAL_INVOICE: Active project with ACCEPTED quotation, no invoice, >= 1 non-cancelled installation, all non-cancelled installations COMPLETED and OWNER-verified.
+ *   - COLLECT_FINAL: Active project with issued invoice where balance_amount > 0.
  * - Retrieves the latest 10 recent payments.
  * - Retrieves the latest 10 outstanding invoices.
  *
@@ -645,11 +647,33 @@ async function getAccountsDashboardData() {
             AND payment_date < ((date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') + INTERVAL '1 month') AT TIME ZONE 'Asia/Colombo')
         ) AS payments_received_this_month,
         (
+          SELECT COALESCE(SUM(pay.amount), 0)::numeric
+          FROM payments pay
+          WHERE pay.payment_date >= (date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') AT TIME ZONE 'Asia/Colombo')
+            AND pay.payment_date < ((date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') + INTERVAL '1 month') AT TIME ZONE 'Asia/Colombo')
+            AND NOT EXISTS (
+              SELECT 1 FROM payment_reversals pr
+              WHERE pr.payment_id = pay.payment_id
+                AND pr.reversal_status = 'APPROVED'
+            )
+        ) AS net_effective_payments_this_month,
+        (
           SELECT COUNT(*)::int
           FROM payments
           WHERE payment_date >= (date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') AT TIME ZONE 'Asia/Colombo')
             AND payment_date < ((date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') + INTERVAL '1 month') AT TIME ZONE 'Asia/Colombo')
-        ) AS payment_count_this_month;
+        ) AS payment_count_this_month,
+        (
+          SELECT COUNT(*)::int
+          FROM payments pay
+          WHERE pay.payment_date >= (date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') AT TIME ZONE 'Asia/Colombo')
+            AND pay.payment_date < ((date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Colombo') + INTERVAL '1 month') AT TIME ZONE 'Asia/Colombo')
+            AND NOT EXISTS (
+              SELECT 1 FROM payment_reversals pr
+              WHERE pr.payment_id = pay.payment_id
+                AND pr.reversal_status = 'APPROVED'
+            )
+        ) AS effective_payment_count_this_month;
     `;
 
     const pendingFinancialTasksQuery = `
@@ -700,61 +724,86 @@ async function getAccountsDashboardData() {
       UNION ALL
       (
         SELECT
-          'TASK-ADV-INV-' || p.project_id AS task_id,
-          'ISSUE_ADVANCE_INVOICE' AS task_type,
+          'TASK-COLL-ADV-' || p.project_id AS task_id,
+          'COLLECT_ADVANCE' AS task_type,
           p.project_id,
           p.project_code,
           p.project_name,
           c.full_name AS customer_name,
-          'Quotation v' || q.version_number || ' accepted. Issue 30% advance invoice before fabrication starts.' AS description,
-          'Issue Advance Invoice' AS action_label,
+          'Accepted quotation ' || q.quotation_number || '. Collect required 30% advance of ' ||
+            COALESCE(q.currency_code, 'LKR') || ' ' ||
+            TO_CHAR(ROUND(0.30 * q.total_amount, 2), 'FM999,999,999.00') ||
+            ' (Remaining: ' || COALESCE(q.currency_code, 'LKR') || ' ' ||
+            TO_CHAR(
+              ROUND(0.30 * q.total_amount, 2) - COALESCE(adv_pay.effective_advance_paid, 0),
+              'FM999,999,999.00'
+            ) || ').' AS description,
+          'Record Advance Payment' AS action_label,
           COALESCE(q.accepted_at, q.created_at) AS priority_date
         FROM projects p
         JOIN customers c ON p.customer_id = c.customer_id
         JOIN project_stages ps ON p.current_stage_id = ps.stage_id
         JOIN LATERAL (
-          SELECT q_sub.quotation_id, q_sub.version_number, q_sub.accepted_at, q_sub.created_at
+          SELECT q_sub.quotation_id, q_sub.quotation_number, q_sub.total_amount, q_sub.currency_code, q_sub.accepted_at, q_sub.created_at
           FROM quotations q_sub
           WHERE q_sub.project_id = p.project_id
             AND q_sub.quotation_status = 'ACCEPTED'
           ORDER BY q_sub.version_number DESC
           LIMIT 1
         ) q ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(SUM(pay.amount), 0) AS effective_advance_paid
+          FROM payments pay
+          WHERE pay.project_id = p.project_id
+            AND pay.payment_type = 'ADVANCE'
+            AND NOT EXISTS (
+              SELECT 1 FROM payment_reversals pr
+              WHERE pr.payment_id = pay.payment_id
+                AND pr.reversal_status = 'APPROVED'
+            )
+        ) adv_pay ON TRUE
         WHERE p.project_status = 'ACTIVE'
           AND ps.stage_order = 5
-          AND NOT EXISTS (SELECT 1 FROM invoices inv WHERE inv.project_id = p.project_id)
+          AND COALESCE(adv_pay.effective_advance_paid, 0) < ROUND(0.30 * q.total_amount, 2)
       )
       UNION ALL
       (
         SELECT
-          'TASK-COLL-ADV-' || inv.invoice_id AS task_id,
-          'COLLECT_ADVANCE' AS task_type,
+          'TASK-FIN-INV-' || p.project_id AS task_id,
+          'ISSUE_FINAL_INVOICE' AS task_type,
           p.project_id,
           p.project_code,
           p.project_name,
           c.full_name AS customer_name,
-          'Advance invoice issued. Collect required 30% advance deposit of LKR ' ||
-            TO_CHAR(ROUND(0.30 * inv.total_amount, 2), 'FM999,999,999.00') ||
-            ' (Remaining: LKR ' ||
-            TO_CHAR(
-              ROUND(0.30 * inv.total_amount, 2) - COALESCE(adv_pay.total_advance_paid, 0),
-              'FM999,999,999.00'
-            ) || ').' AS description,
-          'Record Advance Payment' AS action_label,
-          inv.invoice_date::timestamp with time zone AS priority_date
-        FROM invoices inv
-        JOIN projects p ON inv.project_id = p.project_id
+          'All installations completed and Owner-verified. Issue final tax invoice for quotation ' || q.quotation_number || '.' AS description,
+          'Issue Final Invoice' AS action_label,
+          COALESCE(inst.last_verified_at, p.created_at) AS priority_date
+        FROM projects p
         JOIN customers c ON p.customer_id = c.customer_id
-        JOIN project_stages ps ON p.current_stage_id = ps.stage_id
-        LEFT JOIN LATERAL (
-          SELECT COALESCE(SUM(pay.amount), 0) AS total_advance_paid
-          FROM payments pay
-          WHERE pay.project_id = p.project_id
-            AND pay.payment_type = 'ADVANCE'
-        ) adv_pay ON TRUE
+        JOIN LATERAL (
+          SELECT q_sub.quotation_id, q_sub.quotation_number
+          FROM quotations q_sub
+          WHERE q_sub.project_id = p.project_id
+            AND q_sub.quotation_status = 'ACCEPTED'
+          ORDER BY q_sub.version_number DESC
+          LIMIT 1
+        ) q ON TRUE
+        JOIN LATERAL (
+          SELECT COUNT(*) FILTER (WHERE i.installation_status <> 'CANCELLED') AS active_count,
+                 COUNT(*) FILTER (WHERE i.installation_status = 'INCOMPLETE') AS incomplete_count,
+                 COUNT(*) FILTER (
+                   WHERE i.installation_status = 'COMPLETED'
+                     AND (i.verified_by IS NULL OR i.verified_at IS NULL)
+                 ) AS unverified_count,
+                 MAX(i.verified_at) AS last_verified_at
+          FROM installations i
+          WHERE i.project_id = p.project_id
+        ) inst ON TRUE
         WHERE p.project_status = 'ACTIVE'
-          AND ps.stage_order = 5
-          AND COALESCE(adv_pay.total_advance_paid, 0) < ROUND(0.30 * inv.total_amount, 2)
+          AND NOT EXISTS (SELECT 1 FROM invoices inv WHERE inv.project_id = p.project_id)
+          AND inst.active_count > 0
+          AND inst.incomplete_count = 0
+          AND inst.unverified_count = 0
       )
       UNION ALL
       (
@@ -765,16 +814,15 @@ async function getAccountsDashboardData() {
           p.project_code,
           p.project_name,
           c.full_name AS customer_name,
-          'Project in final completion. Invoice ' || inv.invoice_number || ' has outstanding balance of LKR ' ||
+          'Invoice ' || inv.invoice_number || ' has outstanding balance of ' ||
+            COALESCE(inv.currency_code, 'LKR') || ' ' ||
             TO_CHAR(inv.balance_amount, 'FM999,999,999.00') AS description,
           'Record Final Payment' AS action_label,
           inv.invoice_date::timestamp with time zone AS priority_date
         FROM invoices inv
         JOIN projects p ON inv.project_id = p.project_id
         JOIN customers c ON p.customer_id = c.customer_id
-        JOIN project_stages ps ON p.current_stage_id = ps.stage_id
         WHERE p.project_status = 'ACTIVE'
-          AND ps.stage_order = 8
           AND inv.balance_amount > 0
       )
       ORDER BY priority_date DESC
@@ -792,7 +840,8 @@ async function getAccountsDashboardData() {
         pay.payment_type,
         pay.payment_method,
         pay.reference_number,
-        pay.payment_date
+        pay.payment_date,
+        pay.currency_code
       FROM payments pay
       JOIN projects p ON pay.project_id = p.project_id
       JOIN customers c ON p.customer_id = c.customer_id
@@ -811,7 +860,8 @@ async function getAccountsDashboardData() {
         inv.invoice_date,
         inv.total_amount,
         inv.advance_paid,
-        inv.balance_amount
+        inv.balance_amount,
+        inv.currency_code
       FROM invoices inv
       JOIN projects p ON inv.project_id = p.project_id
       JOIN customers c ON p.customer_id = c.customer_id
@@ -842,7 +892,10 @@ async function getAccountsDashboardData() {
       totalOutstandingBalance: Number(kpiRow.total_outstanding_balance) || 0,
       unpaidInvoicesCount: Number(kpiRow.unpaid_invoices_count) || 0,
       paymentsReceivedThisMonth: Number(kpiRow.payments_received_this_month) || 0,
+      grossPaymentsReceivedThisMonth: Number(kpiRow.payments_received_this_month) || 0,
+      netEffectivePaymentsThisMonth: Number(kpiRow.net_effective_payments_this_month ?? kpiRow.payments_received_this_month) || 0,
       paymentCountThisMonth: Number(kpiRow.payment_count_this_month) || 0,
+      effectivePaymentCountThisMonth: Number(kpiRow.effective_payment_count_this_month ?? kpiRow.payment_count_this_month) || 0,
     };
 
     const pendingFinancialTasks = (tasksResult?.rows || []).map((row) => ({
@@ -868,6 +921,7 @@ async function getAccountsDashboardData() {
       paymentMethod: row.payment_method,
       referenceNumber: row.reference_number || null,
       paymentDate: row.payment_date,
+      currencyCode: row.currency_code || 'LKR',
     }));
 
     const outstandingInvoices = (invoicesResult?.rows || []).map((row) => ({
@@ -881,6 +935,7 @@ async function getAccountsDashboardData() {
       totalAmount: Number(row.total_amount) || 0,
       advancePaid: Number(row.advance_paid) || 0,
       balanceAmount: Number(row.balance_amount) || 0,
+      currencyCode: row.currency_code || 'LKR',
     }));
 
     return {

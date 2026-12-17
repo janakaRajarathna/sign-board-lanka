@@ -762,13 +762,15 @@ describe('projectService.cancelProject', () => {
 
     const sqls = client.calls.map((c) => c.sql);
     assert.strictEqual(sqls[0], 'BEGIN');
-    assert.ok(sqls[1].includes('SELECT change_project_status($1, $2, \'CANCELLED\', $3)'));
-    assert.deepStrictEqual(client.calls[1].params, [15, 1, 'Client cancelled order']);
-    assert.ok(sqls[2].includes('UPDATE public.project_assignments'));
-    assert.ok(sqls[2].includes('ended_at = CURRENT_TIMESTAMP'));
-    assert.ok(sqls[2].includes('ended_at IS NULL'));
-    assert.deepStrictEqual(client.calls[2].params, [15]);
-    assert.strictEqual(sqls[3], 'COMMIT');
+    assert.ok(sqls[1].includes("set_config('app.current_user_id'"));
+    assert.deepStrictEqual(client.calls[1].params, ['1']);
+    assert.ok(sqls[2].includes('SELECT change_project_status($1, $2, \'CANCELLED\', $3)'));
+    assert.deepStrictEqual(client.calls[2].params, [15, 1, 'Client cancelled order']);
+    assert.ok(sqls[3].includes('UPDATE public.project_assignments'));
+    assert.ok(sqls[3].includes('ended_at = CURRENT_TIMESTAMP'));
+    assert.ok(sqls[3].includes('ended_at IS NULL'));
+    assert.deepStrictEqual(client.calls[3].params, [15]);
+    assert.strictEqual(sqls[4], 'COMMIT');
     assert.strictEqual(client.released, true);
 
     // Ensure no financial tables are touched

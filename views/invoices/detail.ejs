@@ -1,0 +1,166 @@
+<%
+  var inv = invoice || {};
+  var payments = Array.isArray(inv.payments) ? inv.payments : [];
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var currency = inv.currencyCode || 'LKR';
+
+  function formatMoney(curr, val) {
+    return (curr || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function formatDate(val) {
+    if (!val) return '—';
+    try {
+      const dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch {
+      return String(val);
+    }
+  }
+
+  function formatDateTime(val) {
+    if (!val) return '—';
+    try {
+      const dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' +
+        dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Invoice ' + (inv.invoiceNumber || '') }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'invoices' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <a href="/invoices" class="font-label-sm text-label-sm uppercase text-primary hover:underline">&larr; Back to Invoices</a>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight mt-1">
+        Final Invoice <span class="font-code-tabular"><%= inv.invoiceNumber %></span>
+      </h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        <%= inv.projectCode %> — <%= inv.projectName %> (<%= inv.customerName %>)
+      </p>
+    </div>
+    <div class="flex items-center gap-space-sm">
+      <span class="px-3 py-1 bg-secondary-container text-on-secondary-container font-label-sm uppercase"><%= inv.invoiceStatus %> (READ-ONLY)</span>
+      <% if (Number(inv.balanceAmount) > 0 && inv.projectStatus === 'ACTIVE') { %>
+        <a href="/payments?projectId=<%= encodeURIComponent(inv.projectId) %>&paymentType=FINAL" class="px-3 py-1.5 bg-primary-container hover:bg-secondary-container text-on-primary font-label-sm uppercase">
+          Record Final Payment
+        </a>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <!-- INVOICE COMMERCIAL SNAPSHOT -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md text-body-sm">
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Invoice Number</span>
+        <span class="font-code-tabular font-semibold text-on-surface"><%= inv.invoiceNumber %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Accepted Quotation</span>
+        <% if (inv.quotationId) { %>
+          <a href="/quotations/<%= inv.quotationId %>" class="font-code-tabular text-primary hover:underline"><%= inv.quotationNumber || ('QT-' + inv.quotationId) %></a>
+        <% } else { %>
+          <span class="text-outline">—</span>
+        <% } %>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Issue Date</span>
+        <span class="font-code-tabular text-on-surface"><%= formatDate(inv.invoiceDate) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Issued By</span>
+        <span class="text-on-surface"><%= inv.issuedByName || (inv.issuedBy ? 'User #' + inv.issuedBy : '—') %></span>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-space-md pt-space-md border-t border-outline-variant/30 text-body-sm">
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Subtotal</span>
+        <span class="font-code-tabular font-semibold text-on-surface"><%= formatMoney(currency, inv.subtotal) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Tax Details</span>
+        <% if (inv.taxEnabled) { %>
+          <span class="font-code-tabular text-on-surface"><%= inv.taxName || 'Tax' %> (<%= inv.taxRate %>%): <%= formatMoney(currency, inv.taxAmount) %></span>
+        <% } else { %>
+          <span class="text-outline">Tax Disabled (<%= formatMoney(currency, inv.taxAmount) %>)</span>
+        <% } %>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Invoice Total</span>
+        <span class="font-code-tabular text-lg font-bold text-on-surface"><%= formatMoney(currency, inv.totalAmount) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Effective Advance Paid</span>
+        <span class="font-code-tabular font-semibold text-secondary"><%= formatMoney(currency, inv.advancePaid) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Outstanding Balance</span>
+        <span class="font-code-tabular text-lg font-bold text-primary"><%= formatMoney(currency, inv.balanceAmount) %></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROJECT PAYMENTS LINKED / RECONCILED -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-sm">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Project Payment Ledger (<%= payments.length %>)</h2>
+    <% if (payments.length === 0) { %>
+      <p class="font-body-sm text-outline">No payments recorded for this project yet.</p>
+    <% } else { %>
+      <div class="w-full overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-surface-container font-label-sm text-label-sm uppercase text-outline">
+              <th class="p-space-sm">Payment #</th>
+              <th class="p-space-sm">Type</th>
+              <th class="p-space-sm">Method</th>
+              <th class="p-space-sm">Date</th>
+              <th class="p-space-sm text-right">Amount</th>
+              <th class="p-space-sm">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20 font-body-sm">
+            <% payments.forEach(function(pay) { %>
+              <tr>
+                <td class="p-space-sm font-code-tabular text-primary">
+                  <a href="/payments/<%= pay.paymentId %>" class="hover:underline"><%= pay.paymentNumber %></a>
+                </td>
+                <td class="p-space-sm"><%= pay.paymentType %></td>
+                <td class="p-space-sm"><%= pay.paymentMethod %></td>
+                <td class="p-space-sm font-code-tabular text-outline"><%= formatDateTime(pay.paymentDate) %></td>
+                <td class="p-space-sm text-right font-code-tabular font-semibold"><%= formatMoney(pay.currencyCode, pay.amount) %></td>
+                <td class="p-space-sm">
+                  <% if (pay.reversalStatus === 'APPROVED') { %>
+                    <span class="px-1.5 py-0.5 bg-error-container text-on-error-container font-label-sm uppercase">REVERSED</span>
+                  <% } else if (pay.reversalStatus === 'PENDING') { %>
+                    <span class="px-1.5 py-0.5 bg-tertiary-container text-on-tertiary-container font-label-sm uppercase">REVERSAL PENDING</span>
+                  <% } else { %>
+                    <span class="px-1.5 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm uppercase">EFFECTIVE</span>
+                  <% } %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

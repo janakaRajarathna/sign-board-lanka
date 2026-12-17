@@ -1,0 +1,128 @@
+<%
+  var items = typeof candidates !== 'undefined' && Array.isArray(candidates) ? candidates : [];
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var errMsg = typeof approvalError !== 'undefined' ? approvalError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var errProjId = typeof errorProjectId !== 'undefined' ? errorProjectId : null;
+
+  function formatMoney(curr, val) {
+    return (curr || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function formatDateTime(val) {
+    if (!val) return '—';
+    try {
+      const dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' +
+        dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Special Production Approvals' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'production-approvals' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div>
+    <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Special Production Approvals (Owner Only)</h1>
+    <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+      Authorize fabrication start when effective advance payments are below the required 30% threshold.
+      <strong>Important:</strong> Granting special approval never records a payment and never waives the outstanding balance.
+    </p>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm text-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <div class="space-y-space-md">
+    <% if (items.length === 0) { %>
+      <div class="bg-surface-container-low border border-outline-variant/30 p-space-md text-body-sm text-on-surface-variant">
+        No active projects with accepted quotations are currently listed.
+      </div>
+    <% } else { %>
+      <% items.forEach(function(item) { %>
+        <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+            <div>
+              <span class="font-code-tabular text-secondary font-semibold"><%= item.projectCode %></span>
+              <span class="text-on-surface font-semibold ml-1"><%= item.projectName %></span>
+              <span class="block text-xs text-on-surface-variant">Customer: <%= item.customerName %> · Quotation: <%= item.quotationNumber %> · Stage <%= item.stageOrder %>: <%= item.stageName %></span>
+            </div>
+            <% if (item.hasApproval) { %>
+              <span class="px-2.5 py-1 bg-secondary-container text-on-secondary-container font-label-sm uppercase">SPECIAL APPROVAL GRANTED</span>
+            <% } else if (item.meetsAdvanceThreshold) { %>
+              <span class="px-2.5 py-1 bg-primary-container text-on-primary-container font-label-sm uppercase">30% ADVANCE MET</span>
+            <% } else { %>
+              <span class="px-2.5 py-1 bg-tertiary-container text-on-tertiary-container font-label-sm uppercase">BELOW 30% ADVANCE</span>
+            <% } %>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-space-sm p-space-sm bg-surface-container text-body-sm">
+            <div>
+              <span class="block font-label-sm uppercase text-outline">Accepted Quotation Total</span>
+              <span class="font-code-tabular font-semibold text-on-surface"><%= formatMoney(item.currencyCode, item.quotationTotal) %></span>
+            </div>
+            <div>
+              <span class="block font-label-sm uppercase text-outline">Required 30% Advance</span>
+              <span class="font-code-tabular font-semibold text-on-surface"><%= formatMoney(item.currencyCode, item.requiredAdvanceAmount) %></span>
+            </div>
+            <div>
+              <span class="block font-label-sm uppercase text-outline">Current Effective Advance</span>
+              <span class="font-code-tabular font-semibold text-secondary"><%= formatMoney(item.currencyCode, item.effectiveAdvanceAmount) %></span>
+            </div>
+            <div>
+              <span class="block font-label-sm uppercase text-outline">Advance Shortfall</span>
+              <span class="font-code-tabular font-semibold text-error"><%= formatMoney(item.currencyCode, item.shortfallAmount) %></span>
+            </div>
+          </div>
+
+          <% if (item.hasApproval && item.approval) { %>
+            <div class="p-space-sm bg-surface-container-lowest border border-secondary/30 text-body-sm space-y-1">
+              <p class="text-on-surface"><strong>Approval Reason:</strong> <%= item.approval.reason %></p>
+              <p class="text-xs text-outline">
+                Approved by <%= item.approval.approvedByName || 'Owner' %> on <%= formatDateTime(item.approval.approvedAt) %>
+                · Effective advance at approval: <%= formatMoney(item.currencyCode, item.approval.effectiveAdvanceAtApproval) %>
+                (Balance remains payable in full).
+              </p>
+            </div>
+          <% } else if (item.canApprove) { %>
+            <form action="/projects/<%= item.projectId %>/production-approval" method="POST" class="space-y-space-xs">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <label for="reason-<%= item.projectId %>" class="block font-label-sm uppercase text-outline">Mandatory Approval Reason</label>
+              <textarea name="reason" id="reason-<%= item.projectId %>" rows="2" required maxlength="2000"
+                placeholder="State business reason for authorizing production before 30% advance is received..."
+                class="w-full p-2.5 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm"><%= Number(errProjId) === Number(item.projectId) ? (fValues.reason || '') : '' %></textarea>
+              <% if (Number(errProjId) === Number(item.projectId) && fErrors.reason) { %>
+                <p class="text-error text-body-sm"><%= fErrors.reason %></p>
+              <% } %>
+              <div class="flex justify-end">
+                <button type="submit" class="px-space-md py-space-xs bg-primary-container hover:bg-secondary-container text-on-primary font-label-md uppercase cursor-pointer">
+                  Grant Special Production Approval
+                </button>
+              </div>
+            </form>
+          <% } else { %>
+            <p class="text-xs text-outline">30% advance requirement is already satisfied; special approval is not required.</p>
+          <% } %>
+        </div>
+      <% }); %>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

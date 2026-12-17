@@ -44,14 +44,14 @@
       badgeClass: 'bg-surface-container-highest text-tertiary',
       btnClass: 'bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface'
     },
-    ISSUE_ADVANCE_INVOICE: {
-      tag: 'Advance Invoice Required',
-      badgeClass: 'bg-primary-container text-on-primary-container font-medium',
-      btnClass: 'bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface'
-    },
     COLLECT_ADVANCE: {
       tag: 'Advance Payment Pending',
       badgeClass: 'bg-surface-container-highest text-secondary',
+      btnClass: 'bg-primary-container hover:bg-secondary-container text-on-primary'
+    },
+    ISSUE_FINAL_INVOICE: {
+      tag: 'Final Invoice Ready',
+      badgeClass: 'bg-primary-container text-on-primary-container font-medium',
       btnClass: 'bg-primary-container hover:bg-secondary-container text-on-primary'
     },
     COLLECT_FINAL: {
@@ -286,7 +286,7 @@
 <!-- Mobile Backdrop -->
 <div class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-sm z-40 hidden transition-opacity lg:hidden" id="mobileDrawerBackdrop" onclick="toggleMobileMenu()"></div>
 <!-- ASIDE / NAVIGATION DRAWER -->
-<aside class="fixed left-0 top-0 h-screen w-72 bg-surface-container-low z-50 flex flex-col justify-between border-r border-outline-variant/30 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out" id="sidebarDrawer"><div class="flex flex-col flex-1 min-h-0"><div class="h-16 px-space-md border-b border-outline-variant/30 flex items-center justify-between bg-surface-container-lowest/60"><div class="flex items-center gap-space-sm min-w-0"><div class="w-8 h-8 rounded-none bg-primary-container flex items-center justify-center text-on-primary-container border border-primary/40 flex-shrink-0"><span class="material-symbols-outlined text-[20px]">precision_manufacturing</span></div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-headline-sm uppercase tracking-tight text-on-surface truncate">SIGN BOARD LANKA</span><span class="font-label-sm text-label-sm uppercase tracking-wider text-outline truncate">ACCOUNTS CONSOLE</span></div></div><button aria-label="Close menu" class="p-space-xs text-outline hover:text-on-surface lg:hidden cursor-pointer" onclick="toggleMobileMenu()" type="button"><span class="material-symbols-outlined text-[20px]">close</span></button></div><nav class="flex-1 overflow-y-auto px-space-xs py-space-sm flex flex-col gap-space-xs" data-active-classes="bg-primary-container text-on-primary-container font-label-lg font-bold border-l-2 border-primary"><a aria-current="page" class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none transition-colors bg-primary-container text-on-primary-container font-label-lg font-bold border-l-2 border-primary" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span><span>Dashboard</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="budget-management" href="/budgets"><span class="material-symbols-outlined text-[20px]">account_balance_wallet</span><span>Budget Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="quotation-management" href="/quotations"><span class="material-symbols-outlined text-[20px]">request_quote</span><span>Quotation Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="invoice-management" href="#"><span class="material-symbols-outlined text-[20px]">receipt_long</span><span>Invoice Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="payment-management" href="#"><span class="material-symbols-outlined text-[20px]">payments</span><span>Payment Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="financial-reports" href="#"><span class="material-symbols-outlined text-[20px]">analytics</span><span>Financial Reports</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="finance-settings" href="/finance/settings"><span class="material-symbols-outlined text-[20px]">tune</span><span>Finance Settings</span></a></nav></div><div class="p-space-xs border-t border-outline-variant/30 bg-surface-container-lowest/40"><form action="/logout" method="POST" class="m-0 p-0 block w-full">
+<aside class="fixed left-0 top-0 h-screen w-72 bg-surface-container-low z-50 flex flex-col justify-between border-r border-outline-variant/30 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out" id="sidebarDrawer"><div class="flex flex-col flex-1 min-h-0"><div class="h-16 px-space-md border-b border-outline-variant/30 flex items-center justify-between bg-surface-container-lowest/60"><div class="flex items-center gap-space-sm min-w-0"><div class="w-8 h-8 rounded-none bg-primary-container flex items-center justify-center text-on-primary-container border border-primary/40 flex-shrink-0"><span class="material-symbols-outlined text-[20px]">precision_manufacturing</span></div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-headline-sm uppercase tracking-tight text-on-surface truncate">SIGN BOARD LANKA</span><span class="font-label-sm text-label-sm uppercase tracking-wider text-outline truncate">ACCOUNTS CONSOLE</span></div></div><button aria-label="Close menu" class="p-space-xs text-outline hover:text-on-surface lg:hidden cursor-pointer" onclick="toggleMobileMenu()" type="button"><span class="material-symbols-outlined text-[20px]">close</span></button></div><nav class="flex-1 overflow-y-auto px-space-xs py-space-sm flex flex-col gap-space-xs" data-active-classes="bg-primary-container text-on-primary-container font-label-lg font-bold border-l-2 border-primary"><a aria-current="page" class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none transition-colors bg-primary-container text-on-primary-container font-label-lg font-bold border-l-2 border-primary" data-path="dashboard" href="/dashboard"><span class="material-symbols-outlined text-[20px]">dashboard</span><span>Dashboard</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="budget-management" href="/budgets"><span class="material-symbols-outlined text-[20px]">account_balance_wallet</span><span>Budget Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="quotation-management" href="/quotations"><span class="material-symbols-outlined text-[20px]">request_quote</span><span>Quotation Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="invoice-management" href="/invoices"><span class="material-symbols-outlined text-[20px]">receipt_long</span><span>Invoice Management</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="payment-management" href="/payments"><span class="material-symbols-outlined text-[20px]">payments</span><span>Payment Management</span></a><span aria-disabled="true" class="flex items-center justify-between gap-space-sm px-space-sm py-space-sm rounded-none text-outline/70 font-label-lg text-label-lg cursor-not-allowed" title="Financial Reports module is not yet available"><span class="flex items-center gap-space-sm"><span class="material-symbols-outlined text-[20px]">analytics</span><span>Financial Reports</span></span><span class="font-label-sm text-label-sm uppercase px-1.5 py-0.5 bg-surface-container-highest text-outline">Soon</span></span><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-none text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-label-lg text-label-lg" data-path="finance-settings" href="/finance/settings"><span class="material-symbols-outlined text-[20px]">tune</span><span>Finance Settings</span></a></nav></div><div class="p-space-xs border-t border-outline-variant/30 bg-surface-container-lowest/40"><form action="/logout" method="POST" class="m-0 p-0 block w-full">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <button type="submit" class="flex items-center gap-space-sm w-full px-space-sm py-space-sm rounded-none text-error hover:bg-error-container/20 hover:text-error transition-colors font-label-lg text-label-lg bg-transparent border-0 cursor-pointer text-left font-inherit">
     <span class="material-symbols-outlined text-[20px]">logout</span>
@@ -314,14 +314,14 @@
 </div>
 <!-- Actions -->
 <div class="flex items-center gap-space-sm self-start md:self-auto flex-wrap">
-<button class="flex items-center gap-space-xs px-space-md py-space-sm bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-lg text-label-lg transition-colors cursor-pointer" onclick="openInvoiceNotification()" type="button">
+<a class="flex items-center gap-space-xs px-space-md py-space-sm bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-lg text-label-lg transition-colors cursor-pointer" href="/invoices">
 <span class="material-symbols-outlined text-[18px]">post_add</span>
 <span>+ New Invoice</span>
-</button>
-<button class="flex items-center gap-space-xs px-space-md py-space-sm bg-primary-container hover:bg-secondary-container text-on-primary font-label-lg text-label-lg transition-colors cursor-pointer shadow-md" onclick="openPaymentModal()" type="button">
+</a>
+<a class="flex items-center gap-space-xs px-space-md py-space-sm bg-primary-container hover:bg-secondary-container text-on-primary font-label-lg text-label-lg transition-colors cursor-pointer shadow-md" href="/payments">
 <span class="material-symbols-outlined text-[18px]">payments</span>
 <span>+ Record Payment</span>
-</button>
+</a>
 </div>
 </div>
 <!-- FOUR KPI CARDS (1 Col Mobile, 2 Col Tablet, 4 Col Desktop Grid) -->
@@ -378,16 +378,16 @@
 <div class="bg-surface-container-low p-space-md flex flex-col justify-between gap-space-md relative overflow-hidden shadow-sm">
 <div class="flex items-start justify-between gap-space-xs">
 <div class="flex flex-col">
-<span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Ledger Realized</span>
-<span class="font-label-lg text-label-lg text-on-surface font-medium mt-1">Total Payments Received</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Net Effective Receipts</span>
+<span class="font-label-lg text-label-lg text-on-surface font-medium mt-1">Monthly Payments Received</span>
 </div>
 <span class="px-space-xs py-0.5 bg-surface-container-highest text-on-primary-container font-label-sm text-label-sm uppercase">
   This Month
 </span>
 </div>
 <div class="flex flex-col gap-space-xs">
-<span class="font-headline-lg text-headline-lg font-bold text-on-surface font-code-tabular">LKR <%= formatLKR(k.paymentsReceivedThisMonth) %></span>
-<span class="font-body-sm text-body-sm text-outline"><%= Number(k.paymentCountThisMonth) || 0 %> payments received in current month</span>
+<span class="font-headline-lg text-headline-lg font-bold text-on-surface font-code-tabular">LKR <%= formatLKR(k.netEffectivePaymentsThisMonth !== undefined ? k.netEffectivePaymentsThisMonth : k.paymentsReceivedThisMonth) %></span>
+<span class="font-body-sm text-body-sm text-outline">Gross Receipts: LKR <%= formatLKR(k.grossPaymentsReceivedThisMonth !== undefined ? k.grossPaymentsReceivedThisMonth : k.paymentsReceivedThisMonth) %> (<%= Number(k.paymentCountThisMonth) || 0 %> payments) · Net excludes approved reversals</span>
 </div>
 </div>
 </div>
@@ -438,10 +438,26 @@
     <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/budgets?projectId=<%= encodeURIComponent(item.projectId) %>">
       <%= item.actionLabel %>
     </a>
-    <% } else { %>
-    <button class="px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" onclick="handleQuickAction('<%= item.actionLabel %>', '<%= item.projectCode %>')" type="button">
+    <% } else if (item.taskType === 'QUOTATION_DRAFT' && item.projectId) { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/quotations">
       <%= item.actionLabel %>
-    </button>
+    </a>
+    <% } else if (item.taskType === 'COLLECT_ADVANCE' && item.projectId) { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/payments?projectId=<%= encodeURIComponent(item.projectId) %>&paymentType=ADVANCE">
+      <%= item.actionLabel %>
+    </a>
+    <% } else if (item.taskType === 'ISSUE_FINAL_INVOICE' && item.projectId) { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/invoices?projectId=<%= encodeURIComponent(item.projectId) %>">
+      <%= item.actionLabel %>
+    </a>
+    <% } else if (item.taskType === 'COLLECT_FINAL' && item.projectId) { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/payments?projectId=<%= encodeURIComponent(item.projectId) %>&paymentType=FINAL">
+      <%= item.actionLabel %>
+    </a>
+    <% } else { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/payments">
+      <%= item.actionLabel %>
+    </a>
     <% } %>
   </div>
   <% }); %>
@@ -469,11 +485,11 @@
   </div>
 <% } else { %>
   <% payments.forEach(function(pay) { %>
-  <div class="p-space-sm bg-surface-container flex flex-col gap-space-xs">
+  <a href="/payments/<%= pay.paymentId %>" class="p-space-sm bg-surface-container hover:bg-surface-container-high transition-colors flex flex-col gap-space-xs block">
     <div class="flex items-center justify-between flex-wrap gap-1">
       <div class="flex items-center gap-space-xs">
         <span class="px-1.5 py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm font-semibold uppercase"><%= pay.paymentType %></span>
-        <span class="font-label-md text-label-md font-semibold text-on-surface font-code-tabular">LKR <%= formatLKR(pay.amount) %></span>
+        <span class="font-label-md text-label-md font-semibold text-on-surface font-code-tabular"><%= pay.currencyCode || 'LKR' %> <%= formatLKR(pay.amount) %></span>
       </div>
       <span class="font-label-sm text-label-sm text-outline font-code-tabular"><%= formatDateTime(pay.paymentDate) %></span>
     </div>
@@ -486,7 +502,7 @@
         Ref: <span class="text-outline">—</span>
       <% } %>
     </p>
-  </div>
+  </a>
   <% }); %>
 <% } %>
 </div>
@@ -512,9 +528,9 @@
           <th class="p-space-sm font-semibold">Project</th>
           <th class="p-space-sm font-semibold">Customer</th>
           <th class="p-space-sm font-semibold">Invoice Date</th>
-          <th class="p-space-sm font-semibold text-right">Total Amount (LKR)</th>
-          <th class="p-space-sm font-semibold text-right">Advance Paid (LKR)</th>
-          <th class="p-space-sm font-semibold text-right">Balance Due (LKR)</th>
+          <th class="p-space-sm font-semibold text-right">Total Amount</th>
+          <th class="p-space-sm font-semibold text-right">Advance Paid</th>
+          <th class="p-space-sm font-semibold text-right">Balance Due</th>
           <th class="p-space-sm font-semibold text-right">Action</th>
         </tr>
       </thead>
@@ -533,7 +549,7 @@
         <% invoices.forEach(function(inv) { %>
         <tr class="hover:bg-surface-container/60 transition-colors">
           <td class="p-space-sm font-code-tabular text-primary font-semibold whitespace-nowrap">
-            <%= inv.invoiceNumber %>
+            <a class="hover:underline" href="/invoices/<%= inv.invoiceId %>"><%= inv.invoiceNumber %></a>
           </td>
           <td class="p-space-sm font-code-tabular text-secondary whitespace-nowrap">
             <%= inv.projectCode %>
@@ -545,18 +561,18 @@
             <%= formatDate(inv.invoiceDate) %>
           </td>
           <td class="p-space-sm font-code-tabular text-on-surface text-right whitespace-nowrap">
-            <%= formatLKR(inv.totalAmount) %>
+            <%= inv.currencyCode || 'LKR' %> <%= formatLKR(inv.totalAmount) %>
           </td>
           <td class="p-space-sm font-code-tabular text-outline text-right whitespace-nowrap">
-            <%= formatLKR(inv.advancePaid) %>
+            <%= inv.currencyCode || 'LKR' %> <%= formatLKR(inv.advancePaid) %>
           </td>
           <td class="p-space-sm font-code-tabular text-primary font-semibold text-right whitespace-nowrap">
-            <%= formatLKR(inv.balanceAmount) %>
+            <%= inv.currencyCode || 'LKR' %> <%= formatLKR(inv.balanceAmount) %>
           </td>
           <td class="p-space-sm text-right whitespace-nowrap">
-            <button class="px-space-sm py-1 bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface font-label-sm text-label-sm uppercase transition-colors cursor-pointer" onclick="openPaymentModalWithProject('<%= inv.projectCode %>')" type="button">
+            <a class="inline-block px-space-sm py-1 bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface font-label-sm text-label-sm uppercase transition-colors cursor-pointer" href="/payments?projectId=<%= encodeURIComponent(inv.projectId) %>&paymentType=FINAL">
               Record Payment
-            </button>
+            </a>
           </td>
         </tr>
         <% }); %>
@@ -564,111 +580,6 @@
       </tbody>
     </table>
   </div>
-</div>
-
-<!-- MODAL: RECORD PAYMENT QUICK ACTION -->
-<div class="fixed inset-0 z-50 flex items-center justify-center p-space-md bg-surface-container-lowest/80 backdrop-blur-sm hidden" id="paymentModal">
-<div class="bg-surface-container-low max-w-lg w-full p-space-lg flex flex-col gap-space-md shadow-2xl relative border border-outline-variant/30 max-h-[90vh] overflow-y-auto">
-<!-- Modal Header -->
-<div class="flex items-start justify-between">
-<div class="flex flex-col gap-space-xs">
-<div class="flex items-center gap-space-xs">
-<span class="material-symbols-outlined text-primary text-[20px]">payments</span>
-<h3 class="font-headline-sm text-headline-sm text-on-surface uppercase">Record Client Payment</h3>
-</div>
-<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider">
-  Payment Management Quick Action
-</span>
-</div>
-<button aria-label="Close modal" class="p-space-xs text-outline hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer" onclick="closePaymentModal()" type="button">
-<span class="material-symbols-outlined text-[20px]">close</span>
-</button>
-</div>
-<!-- Payment Form -->
-<form class="flex flex-col gap-space-md" id="paymentForm" onsubmit="handlePaymentSubmit(event)">
-<!-- Project Select -->
-<div class="flex flex-col gap-space-xs">
-<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider" for="projectSelect">Target Project</label>
-<select class="h-10 px-space-sm bg-surface-container text-on-surface font-body-md text-body-md focus:outline-none focus:bg-surface-container-high transition-colors" id="projectSelect" onchange="updateProjectCalculations()" required="">
-<% if (invoices.length === 0) { %>
-  <option value="" disabled selected>No unsettled invoices currently available</option>
-<% } else { %>
-  <% invoices.forEach(function(inv, idx) { %>
-    <option value="<%= inv.projectCode %>" data-balance="<%= inv.balanceAmount %>" data-invoice="<%= inv.invoiceNumber %>" <%= idx === 0 ? 'selected' : '' %>>
-      <%= inv.projectCode %> | <%= inv.projectName %> (<%= inv.invoiceNumber %>: LKR <%= formatLKR(inv.balanceAmount) %> Due)
-    </option>
-  <% }); %>
-<% } %>
-</select>
-</div>
-<!-- Project Status & Rules Notice Banner -->
-<div class="p-space-sm bg-surface-container border-l-2 border-secondary flex flex-col gap-0.5" id="eligibilityNoticeContainer">
-<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary font-semibold" id="eligibilityNoticeTitle">Eligibility Status</span>
-<p class="font-body-sm text-body-sm text-on-surface-variant" id="eligibilityNoticeText">Select an unsettled invoice to review outstanding balance. Actual ledger payment posting will be handled in the Payment Management module.</p>
-</div>
-<!-- Payment Type -->
-<div class="flex flex-col gap-space-xs">
-<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider">Payment Allocation Type</label>
-<div class="grid grid-cols-2 gap-space-sm">
-<label class="flex items-center gap-space-sm p-space-sm bg-surface-container cursor-pointer hover:bg-surface-container-high">
-<input class="accent-primary" id="radioAdvance" name="paymentType" onchange="updateProjectCalculations()" type="radio" value="ADVANCE"/>
-<span class="font-label-md text-label-md text-on-surface">30% Advance Deposit</span>
-</label>
-<label class="flex items-center gap-space-sm p-space-sm bg-surface-container cursor-pointer hover:bg-surface-container-high">
-<input checked="" class="accent-primary" id="radioFinal" name="paymentType" onchange="updateProjectCalculations()" type="radio" value="FINAL"/>
-<span class="font-label-md text-label-md text-on-surface">Final / Balance Payment</span>
-</label>
-</div>
-</div>
-<!-- Amount and Max helper -->
-<div class="flex flex-col gap-space-xs">
-<div class="flex items-center justify-between">
-<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider" for="paymentAmount">Amount (LKR)</label>
-<span class="font-label-sm text-label-sm font-code-tabular text-secondary" id="maxBalanceHint">Outstanding Balance Due: LKR 0.00</span>
-</div>
-<div class="relative flex items-center">
-<span class="absolute left-space-sm font-label-md text-label-md text-outline font-code-tabular">LKR</span>
-<input class="w-full h-10 pl-12 pr-space-sm bg-surface-container text-on-surface font-code-tabular text-body-md focus:outline-none focus:bg-surface-container-high transition-colors" id="paymentAmount" min="1" required="" type="number" value="0"/>
-</div>
-<span class="font-label-sm text-label-sm text-error hidden p-space-xs bg-error-container/20 border-l border-error" id="validationWarning"></span>
-</div>
-<!-- Payment Method (EXACTLY CASH and BANK_TRANSFER only) -->
-<div class="flex flex-col gap-space-xs">
-<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider" for="paymentMethod">Payment Method</label>
-<select class="h-10 px-space-sm bg-surface-container text-on-surface font-body-md text-body-md focus:outline-none focus:bg-surface-container-high transition-colors" id="paymentMethod" required="">
-<option value="BANK_TRANSFER">BANK_TRANSFER</option>
-<option value="CASH">CASH</option>
-</select>
-</div>
-<!-- Reference / Voucher Note -->
-<div class="flex flex-col gap-space-xs">
-<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider" for="voucherNote">Payment / Voucher Reference (Optional)</label>
-<input class="h-10 px-space-sm bg-surface-container text-on-surface font-body-md text-body-md focus:outline-none focus:bg-surface-container-high transition-colors placeholder:text-outline/60" id="voucherNote" placeholder="e.g., SL-TRX-XXXX or leave blank" type="text" value=""/>
-</div>
-<!-- Payment Evidence Upload -->
-<div class="flex flex-col gap-space-xs">
-<label class="font-label-sm text-label-sm text-outline uppercase tracking-wider" for="evidenceUpload">Payment Evidence (Optional)</label>
-<div class="flex items-center gap-space-sm">
-<input class="block w-full text-body-sm text-outline file:mr-4 file:py-2 file:px-4 file:border-0 file:text-label-sm file:font-semibold file:bg-surface-container-high file:text-on-surface hover:file:bg-surface-container-highest cursor-pointer bg-surface-container" id="evidenceUpload" type="file"/>
-</div>
-</div>
-<!-- Buttons -->
-<div class="flex items-center justify-end gap-space-sm pt-space-xs">
-<button class="px-space-md py-space-sm bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md uppercase tracking-wider transition-colors cursor-pointer" onclick="closePaymentModal()" type="button">
-  Cancel
-</button>
-<button class="px-space-md py-space-sm bg-primary-container hover:bg-secondary-container text-on-primary font-label-md text-label-md uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed" id="submitPaymentBtn" type="submit">
-  Confirm &amp; Post to Ledger
-</button>
-</div>
-</form>
-</div>
-</div>
-<!-- TOAST NOTIFICATION CONTAINER -->
-<div class="fixed bottom-space-md right-space-md px-space-md py-space-sm bg-surface-container-highest text-on-surface font-body-md text-body-md shadow-xl transition-all duration-300 transform translate-y-12 opacity-0 pointer-events-none z-50 flex items-center gap-space-sm border border-outline-variant/40" id="toastMessage">
-<span class="material-symbols-outlined text-secondary text-[20px]" id="toastIcon">check_circle</span>
-<span id="toastText">Transaction updated successfully.</span>
-</div>
 </div>
 <script>
   function toggleMobileMenu() {
@@ -683,80 +594,5 @@
       sidebar.classList.add('-translate-x-full');
       backdrop.classList.add('hidden');
     }
-  }
-
-  function openPaymentModal() {
-    document.getElementById('paymentModal').classList.remove('hidden');
-    updateProjectCalculations();
-  }
-
-  function openPaymentModalWithProject(projectCode) {
-    const sel = document.getElementById('projectSelect');
-    if (sel && projectCode) {
-      for (let i = 0; i < sel.options.length; i++) {
-        if (sel.options[i].value === projectCode) {
-          sel.selectedIndex = i;
-          break;
-        }
-      }
-    }
-    openPaymentModal();
-  }
-
-  function closePaymentModal() {
-    document.getElementById('paymentModal').classList.add('hidden');
-    document.getElementById('validationWarning').classList.add('hidden');
-  }
-
-  function updateProjectCalculations() {
-    const sel = document.getElementById('projectSelect');
-    const hint = document.getElementById('maxBalanceHint');
-    const amountInput = document.getElementById('paymentAmount');
-    const warn = document.getElementById('validationWarning');
-    const submitBtn = document.getElementById('submitPaymentBtn');
-
-    warn.classList.add('hidden');
-
-    if (!sel || !sel.selectedOptions || sel.selectedOptions.length === 0 || !sel.value) {
-      hint.textContent = 'Outstanding Balance Due: LKR 0.00';
-      amountInput.value = 0;
-      submitBtn.disabled = true;
-      return;
-    }
-
-    const opt = sel.selectedOptions[0];
-    const balance = parseFloat(opt.dataset.balance) || 0;
-    const invoiceNum = opt.dataset.invoice || '';
-
-    hint.textContent = 'Outstanding Balance Due: LKR ' + balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    amountInput.value = balance > 0 ? balance : 0;
-    submitBtn.disabled = balance <= 0;
-  }
-
-  function handlePaymentSubmit(e) {
-    e.preventDefault();
-    closePaymentModal();
-    showToast('Notice: Payment recording backend will be connected in the Payment Management module.');
-  }
-
-  function handleQuickAction(actionName, projectCode) {
-    showToast(actionName + ' opened for ' + projectCode);
-  }
-
-  function openInvoiceNotification() {
-    showToast('Redirecting to Invoice Management creation interface...');
-  }
-
-  function showToast(msg) {
-    const t = document.getElementById('toastMessage');
-    const txt = document.getElementById('toastText');
-    if (!t || !txt) return;
-    txt.textContent = msg;
-    t.classList.remove('translate-y-12', 'opacity-0', 'pointer-events-none');
-    t.classList.add('translate-y-0', 'opacity-100');
-    setTimeout(() => {
-      t.classList.remove('translate-y-0', 'opacity-100');
-      t.classList.add('translate-y-12', 'opacity-0', 'pointer-events-none');
-    }, 3800);
   }
 </script></main></div></body></html>

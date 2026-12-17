@@ -639,6 +639,12 @@ describe('siteVisitService', () => {
       assert.deepStrictEqual(res, { visitId: 5, projectId: 10 });
       assert.strictEqual(isReleased(), true);
 
+      const actorIdx = executed.findIndex((q) => q.sql.includes("set_config('app.current_user_id'"));
+      const firstStageIdx = executed.findIndex((q) => q.sql.includes('public.change_project_stage'));
+      assert.ok(actorIdx !== -1, 'Expected app.current_user_id to be set before change_project_stage');
+      assert.ok(actorIdx < firstStageIdx, 'app.current_user_id must be set prior to change_project_stage');
+      assert.deepStrictEqual(executed[actorIdx].params, ['2']);
+
       const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
       assert.strictEqual(stageCalls.length, 2);
       assert.deepStrictEqual(stageCalls[0].params.slice(0, 4), [10, 2, 2, false]);
@@ -652,6 +658,12 @@ describe('siteVisitService', () => {
 
       await siteVisitService.completeSiteVisit({ projectId: 10, visitId: 5, userId: 2 });
       assert.strictEqual(isReleased(), true);
+
+      const actorIdx = executed.findIndex((q) => q.sql.includes("set_config('app.current_user_id'"));
+      const firstStageIdx = executed.findIndex((q) => q.sql.includes('public.change_project_stage'));
+      assert.ok(actorIdx !== -1, 'Expected app.current_user_id to be set before change_project_stage');
+      assert.ok(actorIdx < firstStageIdx, 'app.current_user_id must be set prior to change_project_stage');
+      assert.deepStrictEqual(executed[actorIdx].params, ['2']);
 
       const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
       assert.strictEqual(stageCalls.length, 1);
@@ -748,6 +760,12 @@ describe('siteVisitService', () => {
       assert.strictEqual(res.visitId, 5);
       assert.strictEqual(isReleased(), true);
 
+      const actorIdx = executed.findIndex((q) => q.sql.includes("set_config('app.current_user_id'"));
+      const firstStageIdx = executed.findIndex((q) => q.sql.includes('public.change_project_stage'));
+      assert.ok(actorIdx !== -1, 'Expected app.current_user_id to be set before change_project_stage');
+      assert.ok(actorIdx < firstStageIdx, 'app.current_user_id must be set prior to change_project_stage');
+      assert.deepStrictEqual(executed[actorIdx].params, ['2']);
+
       const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
       assert.strictEqual(stageCalls.length, 2);
       assert.deepStrictEqual(stageCalls[0].params.slice(0, 4), [10, 2, 2, false]);
@@ -765,6 +783,12 @@ describe('siteVisitService', () => {
         data: baseUpdateData,
       });
       assert.strictEqual(isReleased(), true);
+
+      const actorIdx = executed.findIndex((q) => q.sql.includes("set_config('app.current_user_id'"));
+      const firstStageIdx = executed.findIndex((q) => q.sql.includes('public.change_project_stage'));
+      assert.ok(actorIdx !== -1, 'Expected app.current_user_id to be set before change_project_stage');
+      assert.ok(actorIdx < firstStageIdx, 'app.current_user_id must be set prior to change_project_stage');
+      assert.deepStrictEqual(executed[actorIdx].params, ['2']);
 
       const stageCalls = executed.filter((q) => q.sql.includes('public.change_project_stage'));
       assert.strictEqual(stageCalls.length, 1);

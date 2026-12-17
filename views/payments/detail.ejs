@@ -1,0 +1,245 @@
+<%
+  var p = payment || {};
+  var reversals = Array.isArray(p.reversals) ? p.reversals : [];
+  var isOwner = user && user.role === 'OWNER';
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var errMsg = typeof reversalError !== 'undefined' ? reversalError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+
+  function formatMoney(currency, val) {
+    return (currency || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+
+  function formatDateTime(val) {
+    if (!val) return '—';
+    try {
+      const dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' +
+        dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+    } catch {
+      return String(val);
+    }
+  }
+
+  function statusClass(status) {
+    if (status === 'APPROVED') return 'bg-error-container text-on-error-container';
+    if (status === 'PENDING') return 'bg-tertiary-container text-on-tertiary-container';
+    if (status === 'REJECTED') return 'bg-surface-container-high text-on-surface-variant';
+    return 'bg-secondary-container text-on-secondary-container';
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Payment ' + (p.paymentNumber || '') }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'payments' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <a href="/payments" class="font-label-sm text-label-sm uppercase text-primary hover:underline">&larr; Back to Payments</a>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight mt-1">
+        Payment <span class="font-code-tabular"><%= p.paymentNumber %></span>
+      </h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        <%= p.projectCode %> — <%= p.projectName %> (<%= p.customerName %>)
+      </p>
+    </div>
+    <% if (p.approvedReversal) { %>
+      <span class="px-3 py-1 bg-error-container text-on-error-container font-label-sm uppercase">REVERSED (FULL)</span>
+    <% } else if (p.pendingReversal) { %>
+      <span class="px-3 py-1 bg-tertiary-container text-on-tertiary-container font-label-sm uppercase">REVERSAL PENDING OWNER REVIEW</span>
+    <% } else { %>
+      <span class="px-3 py-1 bg-secondary-container text-on-secondary-container font-label-sm uppercase">RECORDED (IMMUTABLE)</span>
+    <% } %>
+  </div>
+
+  <% if (flash) { %>
+    <div class="px-space-md py-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm text-body-sm">
+      <%= flash %>
+    </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+    <div class="px-space-md py-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm text-body-sm">
+      <%= errMsg %>
+    </div>
+  <% } %>
+
+  <!-- IMMUTABLE PAYMENT DETAILS -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Payment Details</h2>
+      <span class="font-label-sm text-label-sm text-outline uppercase">Payments are immutable; only full reversals are supported</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md text-body-sm">
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Amount</span>
+        <span class="font-code-tabular text-lg font-bold text-on-surface"><%= formatMoney(p.currencyCode, p.amount) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Payment Type</span>
+        <span class="font-semibold text-on-surface"><%= p.paymentType %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Payment Method</span>
+        <span class="font-semibold text-on-surface"><%= p.paymentMethod %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Payment Date</span>
+        <span class="font-code-tabular text-on-surface"><%= formatDateTime(p.paymentDate) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Reference Number</span>
+        <span class="font-code-tabular text-on-surface"><%= p.referenceNumber || '—' %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Linked Invoice</span>
+        <% if (p.invoiceId) { %>
+          <a href="/invoices/<%= p.invoiceId %>" class="font-code-tabular text-primary hover:underline"><%= p.invoiceNumber %></a>
+        <% } else { %>
+          <span class="text-outline">Pre-Invoice Advance</span>
+        <% } %>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Received By</span>
+        <span class="text-on-surface"><%= p.receivedByName || ('User #' + p.receivedBy) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Idempotency Key</span>
+        <span class="font-code-tabular text-xs text-outline break-all"><%= p.idempotencyKey || '—' %></span>
+      </div>
+      <% if (p.notes) { %>
+        <div class="sm:col-span-2 lg:col-span-4">
+          <span class="block font-label-sm uppercase text-outline">Notes</span>
+          <p class="text-on-surface mt-0.5"><%= p.notes %></p>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- REVERSAL ACTIONS -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Full Payment Reversal</h2>
+    <p class="font-body-sm text-body-sm text-on-surface-variant">
+      Original payment records cannot be edited or deleted. To correct an erroneous payment, request a <strong>full reversal</strong>.
+      Only the Owner can approve or reject pending reversal requests.
+    </p>
+
+    <% if (p.pendingReversal) { %>
+      <div class="p-space-md bg-surface-container border border-tertiary/40 space-y-space-sm">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <span class="font-label-md font-semibold text-on-surface">Pending Reversal Request #<%= p.pendingReversal.reversalId %></span>
+          <span class="px-2 py-0.5 bg-tertiary-container text-on-tertiary-container font-label-sm uppercase">PENDING</span>
+        </div>
+        <p class="text-body-sm text-on-surface"><strong>Reason:</strong> <%= p.pendingReversal.reason %></p>
+        <p class="text-body-sm text-outline">
+          Requested by <%= p.pendingReversal.requestedByName || ('User #' + p.pendingReversal.requestedBy) %>
+          on <%= formatDateTime(p.pendingReversal.requestedAt) %>
+        </p>
+
+        <% if (isOwner) { %>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md pt-space-sm border-t border-outline-variant/30">
+            <form action="/payments/<%= p.paymentId %>/reversal/approve" method="POST" class="space-y-space-xs">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <label class="block font-label-sm uppercase text-outline">Approval Notes (Optional)</label>
+              <input type="text" name="reviewNotes" maxlength="2000" placeholder="Optional approval notes..." class="w-full h-9 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+              <button type="submit" class="px-space-md py-space-xs bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-label-md uppercase cursor-pointer">
+                Approve Full Reversal
+              </button>
+            </form>
+
+            <form action="/payments/<%= p.paymentId %>/reversal/reject" method="POST" class="space-y-space-xs">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <label class="block font-label-sm uppercase text-outline">Rejection Notes (Optional)</label>
+              <input type="text" name="reviewNotes" maxlength="2000" placeholder="Optional rejection notes..." class="w-full h-9 px-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm">
+              <button type="submit" class="px-space-md py-space-xs bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md uppercase cursor-pointer">
+                Reject Reversal Request
+              </button>
+            </form>
+          </div>
+        <% } else { %>
+          <p class="font-body-sm text-outline italic">
+            Only the Owner can approve or reject this pending reversal request.
+          </p>
+        <% } %>
+      </div>
+    <% } else if (p.canRequestReversal) { %>
+      <form action="/payments/<%= p.paymentId %>/reversal" method="POST" class="space-y-space-sm">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div>
+          <label for="reason" class="block font-label-sm uppercase text-outline mb-1">Reversal Reason (Mandatory — Full Reversal Only)</label>
+          <textarea name="reason" id="reason" rows="2" required maxlength="2000"
+            placeholder="Explain why this full payment must be reversed..."
+            class="w-full p-3 bg-surface-container-lowest border border-outline-variant/50 text-on-surface text-body-sm"><%= fValues.reason || '' %></textarea>
+          <% if (fErrors.reason) { %>
+            <p class="text-error text-body-sm mt-1"><%= fErrors.reason %></p>
+          <% } %>
+        </div>
+        <button type="submit" class="px-space-md py-space-sm bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-label-md uppercase cursor-pointer">
+          Request Full Reversal
+        </button>
+      </form>
+    <% } else if (p.approvedReversal) { %>
+      <p class="font-body-sm text-on-surface-variant">
+        This payment has already been fully reversed and cannot be reversed again.
+      </p>
+    <% } else { %>
+      <p class="font-body-sm text-outline">
+        Reversal requests are only permitted for ACTIVE projects.
+      </p>
+    <% } %>
+  </div>
+
+  <!-- REVERSAL HISTORY -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-sm">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface">Reversal History (<%= reversals.length %>)</h2>
+    <% if (reversals.length === 0) { %>
+      <p class="font-body-sm text-outline">No reversal requests have been submitted for this payment.</p>
+    <% } else { %>
+      <div class="w-full overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-surface-container font-label-sm text-label-sm uppercase text-outline">
+              <th class="p-space-sm">ID</th>
+              <th class="p-space-sm">Status</th>
+              <th class="p-space-sm">Reason</th>
+              <th class="p-space-sm">Requested By</th>
+              <th class="p-space-sm">Reviewed By</th>
+              <th class="p-space-sm">Review Notes</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20 font-body-sm">
+            <% reversals.forEach(function(r) { %>
+              <tr>
+                <td class="p-space-sm font-code-tabular">#<%= r.reversalId %></td>
+                <td class="p-space-sm">
+                  <span class="px-1.5 py-0.5 font-label-sm uppercase <%= statusClass(r.reversalStatus) %>"><%= r.reversalStatus %></span>
+                </td>
+                <td class="p-space-sm text-on-surface"><%= r.reason %></td>
+                <td class="p-space-sm text-on-surface-variant whitespace-nowrap">
+                  <%= r.requestedByName || ('User #' + r.requestedBy) %>
+                  <span class="block text-xs text-outline"><%= formatDateTime(r.requestedAt) %></span>
+                </td>
+                <td class="p-space-sm text-on-surface-variant whitespace-nowrap">
+                  <% if (r.reviewedBy) { %>
+                    <%= r.reviewedByName || ('User #' + r.reviewedBy) %>
+                    <span class="block text-xs text-outline"><%= formatDateTime(r.reviewedAt) %></span>
+                  <% } else { %>
+                    <span class="text-outline">—</span>
+                  <% } %>
+                </td>
+                <td class="p-space-sm text-on-surface-variant"><%= r.reviewNotes || '—' %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

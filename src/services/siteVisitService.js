@@ -250,6 +250,10 @@ async function resolveActiveStageIdByOrder(client, stageOrder) {
 
 async function advanceProjectStageOnVisitCompletion(client, project, projectId, userId) {
   const currentStageOrder = project?.stage_order != null ? Number(project.stage_order) : null;
+  if (currentStageOrder === 1 || currentStageOrder === 2) {
+    // Migration 007 requires app.current_user_id to match p_user_id in change_project_stage()
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [String(userId)]);
+  }
   if (currentStageOrder === 1) {
     const stage2Id = await resolveActiveStageIdByOrder(client, 2);
     const stage3Id = await resolveActiveStageIdByOrder(client, 3);

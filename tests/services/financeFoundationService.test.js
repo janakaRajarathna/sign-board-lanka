@@ -278,7 +278,7 @@ describe('financeFoundationService', () => {
 
       const insertCall = executedQueries.find((q) => q.sql.includes('INSERT INTO public.finance_audit_history'));
       assert.ok(insertCall);
-      assert.strictEqual(insertCall.params[6], 7);
+      assert.strictEqual(insertCall.params[6], '7');
 
       await assert.rejects(
         () =>
@@ -606,5 +606,57 @@ describe('financeFoundationService', () => {
         return true;
       }
     );
+  });
+
+  it('withFinanceActorTransaction and recordFinanceAudit support canonical BIGINT actor strings up to 9223372036854775807 and reject invalid/out-of-range IDs', async () => {
+    const maxBigInt = '9223372036854775807';
+    const aboveMax = '9223372036854775808';
+    const largeActor = '9007199254740993';
+
+    for (const actorInput of [5, largeActor, maxBigInt]) {
+      executedQueries = [];
+      const expectedActor = String(actorInput);
+      const res = await financeFoundationService.withFinanceActorTransaction(actorInput, async (client, trustedActorId) => {
+        assert.strictEqual(trustedActorId, expectedActor);
+        await financeFoundationService.recordFinanceAudit(client, {
+          entityType: 'PAYMENT',
+          entityId: '501',
+          actionType: 'CREATE',
+        });
+        return trustedActorId;
+      });
+      assert.strictEqual(res, expectedActor);
+
+      const setConfigCall = executedQueries.find((q) => q.sql.includes("set_config('app.current_user_id'"));
+      assert.ok(setConfigCall);
+      assert.strictEqual(setConfigCall.params[0], expectedActor);
+
+      const auditCall = executedQueries.find((q) => q.sql.includes('INSERT INTO public.finance_audit_history'));
+      assert.ok(auditCall);
+      assert.strictEqual(auditCall.params[6], expectedActor);
+      assert.ok(executedQueries.some((q) => q.sql === 'COMMIT'));
+      assert.strictEqual(mockClientReleased, true);
+    }
+
+    for (const badId of [aboveMax, 0, '0', -1, '-5', '12.34', 'abc', null, undefined]) {
+      executedQueries = [];
+      await assert.rejects(
+        () => financeFoundationService.withFinanceActorTransaction(badId, async () => 'ok'),
+        (err) => err.name === 'FinanceError' && err.statusCode === 401
+      );
+      assert.strictEqual(executedQueries.length, 0);
+    }
+
+    // Rollback and release remain intact on error with BIGINT actor
+    executedQueries = [];
+    await assert.rejects(
+      () =>
+        financeFoundationService.withFinanceActorTransaction(largeActor, async () => {
+          throw new financeFoundationService.FinanceError('Boom', { statusCode: 409 });
+        }),
+      (err) => err.statusCode === 409 && err.message === 'Boom'
+    );
+    assert.ok(executedQueries.some((q) => q.sql === 'ROLLBACK'));
+    assert.strictEqual(mockClientReleased, true);
   });
 });

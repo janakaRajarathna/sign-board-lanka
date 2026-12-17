@@ -54,14 +54,14 @@ function createFullAccountsData() {
         priorityDate: '2026-11-19T10:00:00Z',
       },
       {
-        taskId: 'TASK-ADV-INV-107',
-        taskType: 'ISSUE_ADVANCE_INVOICE',
+        taskId: 'TASK-FIN-INV-107',
+        taskType: 'ISSUE_FINAL_INVOICE',
         projectId: 107,
         projectCode: 'PRJ-2026-107',
         projectName: 'Commercial Bank Signage',
         customerName: 'Commercial Bank PLC',
-        description: 'Quotation v1 accepted. Issue 30% advance invoice before fabrication starts.',
-        actionLabel: 'Issue Advance Invoice',
+        description: 'All installations completed and Owner-verified. Issue final tax invoice.',
+        actionLabel: 'Issue Final Invoice',
         priorityDate: '2026-11-19T14:30:00Z',
       },
       {
@@ -200,9 +200,11 @@ describe('Accounts Dashboard EJS View Data Binding Tests', () => {
     assert.ok(html.includes('PRJ-2026-106'), 'QUOTATION_DRAFT project code must be rendered');
     assert.ok(html.includes('Review Quotation'), 'QUOTATION_DRAFT action label must be rendered');
 
-    // Task 3: ISSUE_ADVANCE_INVOICE
-    assert.ok(html.includes('PRJ-2026-107'), 'ISSUE_ADVANCE_INVOICE project code must be rendered');
-    assert.ok(html.includes('Issue Advance Invoice'), 'ISSUE_ADVANCE_INVOICE action label must be rendered');
+    // Task 3: ISSUE_FINAL_INVOICE
+    assert.ok(html.includes('PRJ-2026-107'), 'ISSUE_FINAL_INVOICE project code must be rendered');
+    assert.ok(html.includes('Issue Final Invoice'), 'ISSUE_FINAL_INVOICE action label must be rendered');
+    assert.ok(!html.includes('ISSUE_ADVANCE_INVOICE'), 'Obsolete ISSUE_ADVANCE_INVOICE must not be rendered');
+    assert.ok(!html.includes('evidenceUpload'), 'Payment evidence upload must not be rendered');
 
     // Task 4: COLLECT_ADVANCE
     assert.ok(html.includes('PRJ-2026-108'), 'COLLECT_ADVANCE project code must be rendered');

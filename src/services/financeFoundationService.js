@@ -1,7 +1,11 @@
 'use strict';
 
 const db = require('../config/database');
-const { parsePositiveInteger, validateFinanceSettings } = require('../validators/financeSettingsValidator');
+const {
+  parsePositiveInteger,
+  parsePositiveBigIntString,
+  validateFinanceSettings,
+} = require('../validators/financeSettingsValidator');
 
 const ALLOWED_FINANCE_ROLES = new Set(['OWNER', 'ACCOUNTS']);
 const OWNER_ONLY_ROLES = new Set(['OWNER']);
@@ -47,7 +51,7 @@ class FinanceError extends Error {
 }
 
 function assertAuthorizedActor(userId, role, allowedRoles = ALLOWED_FINANCE_ROLES) {
-  const parsedUserId = parsePositiveInteger(userId);
+  const parsedUserId = parsePositiveBigIntString(userId);
   if (!parsedUserId) {
     throw new FinanceError('Unauthorized: valid authenticated user is required.', { statusCode: 401 });
   }
@@ -99,7 +103,7 @@ function mapFinanceDbError(err, fallbackMessage) {
  * from the trusted authenticated session user ID.
  */
 async function withFinanceActorTransaction(userId, fn, fallbackErrorMessage) {
-  const actorId = parsePositiveInteger(userId);
+  const actorId = parsePositiveBigIntString(userId);
   if (!actorId) {
     throw new FinanceError('Unauthorized: valid authenticated user is required.', { statusCode: 401 });
   }
@@ -110,7 +114,7 @@ async function withFinanceActorTransaction(userId, fn, fallbackErrorMessage) {
     client = await db.connect();
     await client.query('BEGIN');
     txStarted = true;
-    await client.query("SELECT set_config('app.current_user_id', $1, true)", [String(actorId)]);
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [actorId]);
     TRANSACTION_ACTORS.set(client, actorId);
     const result = await fn(client, actorId);
     await client.query('COMMIT');
@@ -244,7 +248,7 @@ async function recordFinanceAudit(
     });
   }
 
-  const actorId = parsePositiveInteger(TRANSACTION_ACTORS.get(client));
+  const actorId = parsePositiveBigIntString(TRANSACTION_ACTORS.get(client));
   if (!actorId) {
     throw new FinanceError('Forbidden: a trusted Finance transaction actor is required to record audit history.', {
       statusCode: 403,

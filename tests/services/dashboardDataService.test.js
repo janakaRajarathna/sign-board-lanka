@@ -862,7 +862,10 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
       totalOutstandingBalance: 1240000.5,
       unpaidInvoicesCount: 1,
       paymentsReceivedThisMonth: 7111000,
+      grossPaymentsReceivedThisMonth: 7111000,
+      netEffectivePaymentsThisMonth: 7111000,
       paymentCountThisMonth: 8,
+      effectivePaymentCountThisMonth: 8,
     });
   });
 
@@ -960,10 +963,10 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
     assert.match(capturedKpiSql, /WHERE quotation_status IN \('DRAFT', 'SENT'\)/);
   });
 
-  it('6. Advance invoice task detection uses latest ACCEPTED quotation on active Stage 5 projects without invoice', async () => {
+  it('6. ISSUE_FINAL_INVOICE task detection requires ACCEPTED quotation, no invoice, and completed OWNER-verified installations', async () => {
     let capturedTasksSql = '';
     mockQuery = async (sql) => {
-      if (sql.includes('TASK-ADV-INV-')) {
+      if (sql.includes('TASK-FIN-INV-')) {
         capturedTasksSql = sql;
       }
       return { rows: [] };
@@ -971,16 +974,19 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
 
     await dashboardDataService.getAccountsDashboardData();
 
-    assert.match(capturedTasksSql, /ps\.stage_order = 5/);
+    assert.doesNotMatch(capturedTasksSql, /ISSUE_ADVANCE_INVOICE/);
+    assert.match(capturedTasksSql, /'ISSUE_FINAL_INVOICE' AS task_type/);
     assert.match(capturedTasksSql, /q_sub\.quotation_status = 'ACCEPTED'/);
-    assert.match(capturedTasksSql, /ORDER BY q_sub\.version_number DESC/);
     assert.match(capturedTasksSql, /NOT EXISTS\s*\(\s*SELECT 1 FROM invoices/);
+    assert.match(capturedTasksSql, /inst\.active_count > 0/);
+    assert.match(capturedTasksSql, /inst\.incomplete_count = 0/);
+    assert.match(capturedTasksSql, /inst\.unverified_count = 0/);
   });
 
-  it('7. Correct accepted_at / created_at fallback for priorityDate in advance invoice task', async () => {
+  it('7. ISSUE_FINAL_INVOICE uses last_verified_at / created_at fallback for priorityDate', async () => {
     let capturedTasksSql = '';
     mockQuery = async (sql) => {
-      if (sql.includes('TASK-ADV-INV-')) {
+      if (sql.includes('TASK-FIN-INV-')) {
         capturedTasksSql = sql;
       }
       return { rows: [] };
@@ -988,10 +994,10 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
 
     await dashboardDataService.getAccountsDashboardData();
 
-    assert.match(capturedTasksSql, /COALESCE\(q\.accepted_at, q\.created_at\) AS priority_date/);
+    assert.match(capturedTasksSql, /COALESCE\(inst\.last_verified_at, p\.created_at\) AS priority_date/);
   });
 
-  it('8. 30% advance threshold is calculated from tax-inclusive invoices.total_amount using ROUND', async () => {
+  it('8. 30% advance threshold is calculated from tax-inclusive accepted quotation total_amount using ROUND (pre-invoice supported)', async () => {
     let capturedTasksSql = '';
     mockQuery = async (sql) => {
       if (sql.includes('TASK-COLL-ADV-')) {
@@ -1002,11 +1008,11 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
 
     await dashboardDataService.getAccountsDashboardData();
 
-    assert.match(capturedTasksSql, /ROUND\(0\.30 \* inv\.total_amount, 2\)/);
+    assert.match(capturedTasksSql, /ROUND\(0\.30 \* q\.total_amount, 2\)/);
     assert.doesNotMatch(capturedTasksSql, /quotation_items\.total_price/);
   });
 
-  it('9. Partial ADVANCE payment aggregation sums payments with payment_type = ADVANCE', async () => {
+  it('9. Partial ADVANCE payment aggregation sums effective ADVANCE payments excluding APPROVED reversals only', async () => {
     let capturedTasksSql = '';
     mockQuery = async (sql) => {
       if (sql.includes('TASK-COLL-ADV-')) {
@@ -1017,13 +1023,14 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
 
     await dashboardDataService.getAccountsDashboardData();
 
-    assert.match(capturedTasksSql, /SELECT COALESCE\(SUM\(pay\.amount\), 0\) AS total_advance_paid/);
+    assert.match(capturedTasksSql, /SELECT COALESCE\(SUM\(pay\.amount\), 0\) AS effective_advance_paid/);
     assert.match(capturedTasksSql, /pay\.payment_type = 'ADVANCE'/);
+    assert.match(capturedTasksSql, /pr\.reversal_status = 'APPROVED'/);
   });
 
-  it('10. Correct COLLECT_ADVANCE task detection when advance paid is below 30% threshold', async () => {
+  it('10. Correct COLLECT_ADVANCE task detection when effective advance paid is below 30% threshold', async () => {
     let capturedTasksSql = '';
-    const fakeInvoiceDate = new Date('2026-11-19T10:00:00Z');
+    const fakeAcceptedAt = new Date('2026-11-19T10:00:00Z');
 
     mockQuery = async (sql) => {
       if (sql.includes('TASK-COLL-ADV-')) {
@@ -1031,15 +1038,15 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
         return {
           rows: [
             {
-              task_id: 'TASK-COLL-ADV-12',
+              task_id: 'TASK-COLL-ADV-106',
               task_type: 'COLLECT_ADVANCE',
               project_id: '106',
               project_code: 'PRJ-2026-106',
               project_name: 'Crescat Boulevard Sign',
               customer_name: 'Crescat Mall Ltd',
-              description: 'Advance invoice issued. Collect required 30% advance deposit of LKR 150,000.00 (Remaining: LKR 50,000.00).',
+              description: 'Accepted quotation QT-106. Collect required 30% advance of LKR 150,000.00 (Remaining: LKR 50,000.00).',
               action_label: 'Record Advance Payment',
-              priority_date: fakeInvoiceDate,
+              priority_date: fakeAcceptedAt,
             },
           ],
         };
@@ -1049,12 +1056,12 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
 
     const data = await dashboardDataService.getAccountsDashboardData();
 
-    assert.match(capturedTasksSql, /COALESCE\(adv_pay\.total_advance_paid, 0\) < ROUND\(0\.30 \* inv\.total_amount, 2\)/);
+    assert.match(capturedTasksSql, /COALESCE\(adv_pay\.effective_advance_paid, 0\) < ROUND\(0\.30 \* q\.total_amount, 2\)/);
     assert.strictEqual(data.pendingFinancialTasks.length, 1);
     assert.strictEqual(data.pendingFinancialTasks[0].taskType, 'COLLECT_ADVANCE');
   });
 
-  it('11. Correct COLLECT_FINAL task detection for active Stage 8 projects with balance_amount > 0', async () => {
+  it('11. Correct COLLECT_FINAL task detection for active projects with invoice balance_amount > 0', async () => {
     let capturedTasksSql = '';
     const fakeInvoiceDate = new Date('2026-11-15T08:00:00Z');
 
@@ -1070,7 +1077,7 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
               project_code: 'PRJ-2026-108',
               project_name: 'Odel Department Store Flagship',
               customer_name: 'Odel PLC',
-              description: 'Project in final completion. Invoice SBL-INV-044 has outstanding balance of LKR 1,240,000.00',
+              description: 'Invoice SBL-INV-044 has outstanding balance of LKR 1,240,000.00',
               action_label: 'Record Final Payment',
               priority_date: fakeInvoiceDate,
             },
@@ -1082,7 +1089,7 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
 
     const data = await dashboardDataService.getAccountsDashboardData();
 
-    assert.match(capturedTasksSql, /ps\.stage_order = 8/);
+    assert.match(capturedTasksSql, /p\.project_status = 'ACTIVE'/);
     assert.match(capturedTasksSql, /inv\.balance_amount > 0/);
     assert.strictEqual(data.pendingFinancialTasks.length, 1);
     assert.strictEqual(data.pendingFinancialTasks[0].taskType, 'COLLECT_FINAL');
@@ -1161,6 +1168,7 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
       paymentMethod: 'BANK_TRANSFER',
       referenceNumber: 'BOC-TXN-998231',
       paymentDate: fakePaymentDate,
+      currencyCode: 'LKR',
     });
   });
 
@@ -1203,6 +1211,7 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
       totalAmount: 2000000,
       advancePaid: 760000,
       balanceAmount: 1240000,
+      currencyCode: 'LKR',
     });
   });
 
@@ -1237,7 +1246,10 @@ describe('dashboardDataService.getAccountsDashboardData - Isolated Unit Tests', 
       totalOutstandingBalance: 0,
       unpaidInvoicesCount: 0,
       paymentsReceivedThisMonth: 0,
+      grossPaymentsReceivedThisMonth: 0,
+      netEffectivePaymentsThisMonth: 0,
       paymentCountThisMonth: 0,
+      effectivePaymentCountThisMonth: 0,
     });
     assert.deepStrictEqual(data.pendingFinancialTasks, []);
     assert.deepStrictEqual(data.recentPayments, []);
