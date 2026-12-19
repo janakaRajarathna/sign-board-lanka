@@ -13,6 +13,7 @@
   var quotationsActive = currentPath === 'quotations' || currentPath === 'quotations-detail';
   var invoicesActive = currentPath === 'invoices' || currentPath === 'invoices-detail';
   var paymentsActive = currentPath === 'payments' || currentPath === 'payments-detail';
+  var financialReportsActive = currentPath === 'financial-reports';
   var productionApprovalsActive = currentPath === 'production-approvals';
   var financeSettingsActive = currentPath === 'finance-settings';
 %>
@@ -91,6 +92,12 @@
            <% if (paymentsActive) { %>aria-current="page"<% } %>>
           <span class="material-symbols-outlined text-[18px]">payments</span>
           <span class="font-body-md text-body-md"><%= isAccounts ? 'Payment Management' : 'Payments' %></span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= financialReportsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/financial-reports"
+           <% if (financialReportsActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">monitoring</span>
+          <span class="font-body-md text-body-md">Financial Reports</span>
         </a>
         <% if (isOwner) { %>
         <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= productionApprovalsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"

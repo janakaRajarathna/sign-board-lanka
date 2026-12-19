@@ -11,6 +11,7 @@ const financeSettingsController = require('../controllers/financeSettingsControl
 const quotationController = require('../controllers/quotationController');
 const paymentController = require('../controllers/paymentController');
 const invoiceController = require('../controllers/invoiceController');
+const financialReportsController = require('../controllers/financialReportsController');
 const productionApprovalController = require('../controllers/productionApprovalController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
@@ -339,6 +340,14 @@ router.get(
   requireAuth,
   requireRole('OWNER', 'ACCOUNTS'),
   invoiceController.getInvoiceDetails
+);
+
+// Financial Reports – OWNER & ACCOUNTS view/export; PM excluded
+router.get(
+  '/financial-reports',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  financialReportsController.getFinancialReports
 );
 
 // Production Special Approvals – OWNER only
