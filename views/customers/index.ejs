@@ -1,0 +1,182 @@
+<%
+  var d = data || {};
+  var customers = Array.isArray(d.customers) ? d.customers : [];
+  var pagination = d.pagination || { page: 1, pageSize: 15, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', status: 'ACTIVE' };
+  var pageTitle = 'Customers';
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+  var pageSize = Number(pagination.pageSize) || 15;
+  var showFrom = totalCount === 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+  var showTo = Math.min(currentPage * pageSize, totalCount);
+
+  function customerStatusBadge(isActive) {
+    return isActive
+      ? 'bg-primary-container text-on-primary-container'
+      : 'bg-error-container text-on-error-container';
+  }
+
+  function buildQuery(overrides) {
+    var q = {};
+    if (filters.search) q.search = filters.search;
+    if (filters.status) q.status = filters.status;
+    if (pageSize && pageSize !== 15) q.pageSize = pageSize;
+    if (currentPage) q.page = currentPage;
+    Object.assign(q, overrides);
+    var parts = [];
+    Object.keys(q).forEach(function(k) {
+      if (q[k] !== '' && q[k] != null) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(q[k]));
+      }
+    });
+    return parts.length > 0 ? '?' + parts.join('&') : '';
+  }
+%>
+<%- include('../partials/head-theme', { title: pageTitle }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'customers' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- PAGE HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Customers</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Customer directory and project history overview.
+      </p>
+    </div>
+  </div>
+
+  <!-- FILTER BAR -->
+  <form method="GET" action="/customers" class="bg-surface-container-lowest border border-outline-variant/30 p-space-md flex flex-col sm:flex-row flex-wrap items-end gap-space-sm">
+    <!-- Search -->
+    <div class="flex flex-col gap-1 flex-1 min-w-[200px]">
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="f-search">Search</label>
+      <div class="relative">
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-outline text-[16px]">search</span>
+        <input
+          id="f-search"
+          type="text"
+          name="search"
+          value="<%= filters.search %>"
+          placeholder="Name, email, or phone…"
+          maxlength="200"
+          class="w-full h-9 pl-8 pr-3 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+        >
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="flex flex-col gap-1 min-w-[150px]">
+      <label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider" for="f-status">Status</label>
+      <select id="f-status" name="status" class="h-9 px-2 bg-surface-container border border-outline-variant/50 font-body-sm text-body-sm text-on-surface focus:outline-none focus:border-primary">
+        <option value="ACTIVE" <%= filters.status === 'ACTIVE' ? 'selected' : '' %>>Active</option>
+        <option value="INACTIVE" <%= filters.status === 'INACTIVE' ? 'selected' : '' %>>Inactive</option>
+        <option value="ALL" <%= filters.status === 'ALL' ? 'selected' : '' %>>All Customers</option>
+      </select>
+    </div>
+
+    <!-- Hidden page reset & pageSize preservation -->
+    <input type="hidden" name="page" value="1">
+    <% if (pageSize !== 15) { %>
+    <input type="hidden" name="pageSize" value="<%= pageSize %>">
+    <% } %>
+
+    <!-- Buttons -->
+    <div class="flex gap-2 items-end">
+      <button type="submit" class="h-9 px-4 bg-primary text-on-primary font-label-lg text-label-lg hover:bg-primary/90 transition-colors">Apply</button>
+      <a href="/customers" class="h-9 px-4 flex items-center bg-surface-container-high text-on-surface font-label-lg text-label-lg hover:bg-surface-container-highest transition-colors">Reset</a>
+    </div>
+  </form>
+
+  <!-- CUSTOMERS TABLE -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-x-auto">
+    <% if (customers.length === 0) { %>
+    <div class="flex flex-col items-center justify-center py-16 gap-space-md text-on-surface-variant">
+      <span class="material-symbols-outlined text-[48px] text-outline">group_off</span>
+      <div class="text-center">
+        <p class="font-headline-sm text-headline-sm text-on-surface">No customers found</p>
+        <p class="font-body-sm text-body-sm mt-1">
+          <% if (filters.search || filters.status !== 'ACTIVE') { %>
+            Try adjusting your search or status filter. <a href="/customers" class="text-primary hover:underline">Reset to active customers</a>
+          <% } else { %>
+            No active customers have been registered yet.
+          <% } %>
+        </p>
+      </div>
+    </div>
+    <% } else { %>
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-outline-variant/30 bg-surface-container-low">
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline">Customer Name</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Email</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Phone</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline text-right whitespace-nowrap">Projects</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Status</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline text-right whitespace-nowrap">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% customers.forEach(function(c) { %>
+        <tr class="border-b border-outline-variant/20 hover:bg-surface-container/40 transition-colors">
+          <td class="px-space-sm py-3 max-w-[240px]">
+            <span class="font-body-md text-body-md text-on-surface font-semibold block leading-tight truncate"><%= c.fullName %></span>
+          </td>
+          <td class="px-space-sm py-3 font-body-md text-body-md text-on-surface whitespace-nowrap"><%= c.email || '—' %></td>
+          <td class="px-space-sm py-3 font-code-tabular text-label-sm text-on-surface whitespace-nowrap"><%= c.phone || '—' %></td>
+          <td class="px-space-sm py-3 font-code-tabular text-label-sm text-on-surface text-right whitespace-nowrap"><%= Number(c.projectCount) || 0 %></td>
+          <td class="px-space-sm py-3 whitespace-nowrap">
+            <span class="inline-flex items-center px-2.5 py-0.5 font-label-sm text-label-sm <%= customerStatusBadge(c.isActive) %>">
+              <%= c.isActive ? 'ACTIVE' : 'INACTIVE' %>
+            </span>
+          </td>
+          <td class="px-space-sm py-3 text-right whitespace-nowrap">
+            <a href="/customers/<%= c.customerId %>" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-primary-container/20 hover:bg-primary-container text-primary hover:text-on-primary font-label-sm text-label-sm transition-colors">
+              <span class="material-symbols-outlined text-[14px]">visibility</span>
+              View
+            </a>
+          </td>
+        </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+
+  <!-- PAGINATION BAR -->
+  <% if (totalCount > 0) { %>
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div class="font-body-sm text-body-sm text-on-surface-variant font-code-tabular">
+      Showing <span class="text-on-surface font-semibold"><%= showFrom %>–<%= showTo %></span> of <span class="text-on-surface font-semibold"><%= totalCount %></span> customers
+    </div>
+    <div class="flex items-center gap-2">
+      <% if (currentPage > 1) { %>
+      <a href="/customers<%= buildQuery({ page: currentPage - 1 }) %>" class="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm transition-colors flex items-center gap-1">
+        <span class="material-symbols-outlined text-[16px]">chevron_left</span> Prev
+      </a>
+      <% } else { %>
+      <span class="px-3 py-1.5 bg-surface-container text-outline font-label-sm text-label-sm flex items-center gap-1 cursor-not-allowed">
+        <span class="material-symbols-outlined text-[16px]">chevron_left</span> Prev
+      </span>
+      <% } %>
+      <span class="px-3 py-1.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm font-semibold">
+        Page <%= currentPage %> of <%= totalPages %>
+      </span>
+      <% if (currentPage < totalPages) { %>
+      <a href="/customers<%= buildQuery({ page: currentPage + 1 }) %>" class="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm text-label-sm transition-colors flex items-center gap-1">
+        Next <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+      </a>
+      <% } else { %>
+      <span class="px-3 py-1.5 bg-surface-container text-outline font-label-sm text-label-sm flex items-center gap-1 cursor-not-allowed">
+        Next <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+      </span>
+      <% } %>
+    </div>
+  </div>
+  <% } %>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>

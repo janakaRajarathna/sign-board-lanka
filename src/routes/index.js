@@ -3,6 +3,7 @@ const express = require('express');
 const healthController = require('../controllers/healthController');
 const authController = require('../controllers/authController');
 const dashboardController = require('../controllers/dashboardController');
+const customerController = require('../controllers/customerController');
 const projectController = require('../controllers/projectController');
 const siteVisitController = require('../controllers/siteVisitController');
 const budgetController = require('../controllers/budgetController');
@@ -30,6 +31,21 @@ router.post('/login', authController.postLogin);
 
 router.get('/dashboard', requireAuth, dashboardController.getDashboard);
 router.post('/logout', requireAuth, authController.postLogout);
+
+// Customers – directory & profile (OWNER only)
+router.get(
+  '/customers',
+  requireAuth,
+  requireRole('OWNER'),
+  customerController.getCustomers
+);
+
+router.get(
+  '/customers/:customerId',
+  requireAuth,
+  requireRole('OWNER'),
+  customerController.getCustomerDetails
+);
 
 // Projects – listing (OWNER: all projects; PROJECT_MANAGER: assigned only via service scoping)
 router.get(

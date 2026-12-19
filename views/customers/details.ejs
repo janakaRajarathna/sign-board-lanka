@@ -1,0 +1,143 @@
+<%
+  var cust = customer || {};
+  var projectList = Array.isArray(projects) ? projects : [];
+
+  function customerStatusBadge(isActive) {
+    return isActive
+      ? 'bg-primary-container text-on-primary-container'
+      : 'bg-error-container text-on-error-container';
+  }
+
+  function projectStatusBadge(status) {
+    if (status === 'ACTIVE') return 'bg-primary-container text-on-primary-container';
+    if (status === 'COMPLETED') return 'bg-surface-container-high text-on-surface';
+    if (status === 'CANCELLED') return 'bg-error-container text-on-error-container';
+    return 'bg-surface-container text-on-surface-variant';
+  }
+
+  function fmtDate(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    } catch(e) { return String(val); }
+  }
+%>
+<%- include('../partials/head-theme', { title: (cust.fullName || 'Customer') + ' – Customer Profile' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'customers' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- BACK LINK -->
+  <div>
+    <a href="/customers" class="inline-flex items-center gap-1.5 font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface transition-colors">
+      <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+      Back to Customers
+    </a>
+  </div>
+
+  <!-- HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-space-md">
+    <div class="space-y-space-xs">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-code-tabular text-label-sm text-on-surface-variant uppercase tracking-wider bg-surface-container-high px-2 py-0.5">
+          CUST-<%= cust.customerId %>
+        </span>
+        <span class="inline-flex items-center px-2.5 py-0.5 font-label-sm text-label-sm <%= customerStatusBadge(cust.isActive) %>">
+          <%= cust.isActive ? 'ACTIVE' : 'INACTIVE' %>
+        </span>
+      </div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight"><%= cust.fullName %></h1>
+    </div>
+  </div>
+
+  <!-- CUSTOMER PROFILE CARD -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">Customer Profile</h2>
+    <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
+      <div>
+        <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Full Name</dt>
+        <dd class="font-body-md text-body-md text-on-surface font-semibold"><%= cust.fullName %></dd>
+      </div>
+      <div>
+        <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Email</dt>
+        <dd class="font-body-md text-body-md text-on-surface"><%= cust.email || '—' %></dd>
+      </div>
+      <div>
+        <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Phone</dt>
+        <dd class="font-code-tabular text-label-sm text-on-surface"><%= cust.phone || '—' %></dd>
+      </div>
+      <div>
+        <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Status</dt>
+        <dd class="font-body-md text-body-md text-on-surface"><%= cust.isActive ? 'Active' : 'Inactive' %></dd>
+      </div>
+      <div class="sm:col-span-2 lg:col-span-4">
+        <dt class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-0.5">Address</dt>
+        <dd class="font-body-md text-body-md text-on-surface"><%= cust.address || '—' %></dd>
+      </div>
+    </dl>
+  </div>
+
+  <!-- PROJECT HISTORY CARD -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-x-auto">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Project History</h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= projectList.length %> <%= projectList.length === 1 ? 'project' : 'projects' %></span>
+    </div>
+
+    <% if (projectList.length === 0) { %>
+    <div class="flex flex-col items-center justify-center py-12 gap-space-sm text-on-surface-variant">
+      <span class="material-symbols-outlined text-[40px] text-outline">folder_off</span>
+      <p class="font-headline-sm text-headline-sm text-on-surface">No projects found</p>
+      <p class="font-body-sm text-body-sm">This customer has no associated projects yet.</p>
+    </div>
+    <% } else { %>
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-outline-variant/30 bg-surface-container-low">
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Project Code</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline">Project Name</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Current Stage</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Status</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline whitespace-nowrap">Created Date</th>
+          <th class="px-space-sm py-2.5 font-label-sm text-label-sm uppercase tracking-wider text-outline text-right whitespace-nowrap">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% projectList.forEach(function(p) { %>
+        <tr class="border-b border-outline-variant/20 hover:bg-surface-container/40 transition-colors">
+          <td class="px-space-sm py-3 font-code-tabular font-bold whitespace-nowrap">
+            <a href="/projects/<%= p.projectId %>" class="text-primary hover:underline"><%= p.projectCode %></a>
+          </td>
+          <td class="px-space-sm py-3 max-w-[260px]">
+            <a href="/projects/<%= p.projectId %>" class="font-body-md text-body-md text-on-surface font-semibold hover:text-primary block leading-tight truncate"><%= p.projectName %></a>
+          </td>
+          <td class="px-space-sm py-3 whitespace-nowrap">
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 bg-surface-container-highest text-primary font-code-tabular text-label-sm font-semibold">
+              <span class="w-1.5 h-1.5 bg-primary"></span>
+              Stg <%= p.stageOrder %>: <%= p.stageName %>
+            </span>
+          </td>
+          <td class="px-space-sm py-3 whitespace-nowrap">
+            <span class="inline-flex items-center px-2.5 py-0.5 font-label-sm text-label-sm <%= projectStatusBadge(p.projectStatus) %>">
+              <%= p.projectStatus %>
+            </span>
+          </td>
+          <td class="px-space-sm py-3 font-code-tabular text-label-sm text-outline whitespace-nowrap"><%= fmtDate(p.createdAt) %></td>
+          <td class="px-space-sm py-3 text-right whitespace-nowrap">
+            <a href="/projects/<%= p.projectId %>" class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-primary-container/20 hover:bg-primary-container text-primary hover:text-on-primary font-label-sm text-label-sm transition-colors">
+              <span class="material-symbols-outlined text-[14px]">open_in_new</span>
+              View Project
+            </a>
+          </td>
+        </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>
