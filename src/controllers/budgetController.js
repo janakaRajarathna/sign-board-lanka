@@ -60,7 +60,7 @@ async function renderBudgetsIndexWithError(req, res, next, { user, statusCode, b
         pageSize: 10,
       }),
       typeof budgetService.listEligibleProjectsForBudget === 'function'
-        ? budgetService.listEligibleProjectsForBudget()
+        ? budgetService.listEligibleProjectsForBudget({ userId: user.userId, role: user.role })
         : Promise.resolve([]),
     ]);
     const csrfToken = generateToken(req);
@@ -86,7 +86,7 @@ async function renderBudgetDetailWithError(
   { budgetId, user, statusCode, budgetError, fieldErrors, formValues, editingItemId }
 ) {
   try {
-    const budget = await budgetService.getBudgetDetails(budgetId);
+    const budget = await budgetService.getBudgetDetails(budgetId, { userId: user.userId, role: user.role });
     if (!budget) {
       if (wantsJson(req)) {
         return res.status(404).json({ error: 'Budget not found' });
@@ -148,7 +148,7 @@ async function getBudgets(req, res, next) {
         pageSize: 10,
       }),
       typeof budgetService.listEligibleProjectsForBudget === 'function'
-        ? budgetService.listEligibleProjectsForBudget()
+        ? budgetService.listEligibleProjectsForBudget({ userId: user.userId, role: user.role })
         : Promise.resolve([]),
     ]);
 
@@ -190,7 +190,7 @@ async function getBudgetDetails(req, res, next) {
       return next(err);
     }
 
-    const budget = await budgetService.getBudgetDetails(budgetId);
+    const budget = await budgetService.getBudgetDetails(budgetId, { userId: user.userId, role: user.role });
     if (!budget) {
       if (wantsJson(req)) {
         return res.status(404).json({ error: 'Budget not found' });

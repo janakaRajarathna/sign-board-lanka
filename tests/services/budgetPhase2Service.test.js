@@ -421,7 +421,7 @@ describe('budgetService Phase 2 mutations & audit contract', () => {
   });
 
   describe('Stage 4 eligibility & concurrency checks', () => {
-    it('listEligibleProjectsForBudget filters for ACTIVE projects at Stage 4 BUDGET_AND_QUOTATION', async () => {
+    it('listEligibleProjectsForBudget rejects unauthorized actors and filters for ACTIVE projects at Stage 4 BUDGET_AND_QUOTATION', async () => {
       let capturedSql = '';
       let capturedParams = null;
       mockQueryFn = async (sql, params) => {
@@ -430,7 +430,14 @@ describe('budgetService Phase 2 mutations & audit contract', () => {
         return { rows: [] };
       };
 
-      await budgetService.listEligibleProjectsForBudget();
+      for (const actor of [undefined, null, { userId: 0, role: 'ACCOUNTS' }, { userId: 2, role: 'PROJECT_MANAGER' }, { userId: 9, role: 'GUEST' }]) {
+        await assert.rejects(
+          () => budgetService.listEligibleProjectsForBudget(actor),
+          (err) => err.statusCode === 403
+        );
+      }
+
+      await budgetService.listEligibleProjectsForBudget({ userId: 3, role: 'ACCOUNTS' });
       assert.match(capturedSql, /JOIN public\.project_stages ps ON ps\.stage_id = p\.current_stage_id/);
       assert.match(capturedSql, /ps\.stage_order = \$1/);
       assert.match(capturedSql, /ps\.stage_name = \$2/);

@@ -73,6 +73,31 @@ function parseScaledDecimal(value, { allowZero = false } = {}) {
   return scaled;
 }
 
+
+function parseAggregateScaledDecimal(value) {
+  // Accept string values only (as returned by node-postgres for NUMERIC).
+  // SUM(NUMERIC) can exceed the precision of an individual NUMERIC(14,2) row,
+  // so this parser intentionally has no per-item maximum.
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const raw = value.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) {
+    return null;
+  }
+
+  const [wholePart, fracPart = ''] = raw.split('.');
+  const paddedFrac = fracPart.padEnd(2, '0');
+  return BigInt(wholePart) * 100n + BigInt(paddedFrac);
+}
+
+function parseTotalScaledDecimal(value) {
+  const scaled = parseAggregateScaledDecimal(value);
+  return scaled !== null && scaled <= MAX_TOTAL_SCALED ? scaled : null;
+}
+
+
 function formatScaledDecimal(scaled) {
   const whole = scaled / 100n;
   const frac = (scaled % 100n).toString().padStart(2, '0');
@@ -312,28 +337,39 @@ async function listBudgets({ userId, role, search, status, page, pageSize } = {}
 
   const dataResult = await db.query(dataSql, dataParams);
 
-  const budgets = (dataResult?.rows || []).map((row) => ({
-    budgetId: Number(row.budget_id),
-    projectId: Number(row.project_id),
-    designId: Number(row.design_id),
-    versionNumber: Number(row.version_number),
-    approvalStatus: row.approval_status,
-    preparedBy: row.prepared_by != null ? Number(row.prepared_by) : null,
-    createdAt: row.created_at,
-    submittedAt: row.submitted_at || null,
-    approvedAt: row.approved_at || null,
-    rejectedAt: row.rejected_at || null,
-    projectCode: row.project_code,
-    projectName: row.project_name,
-    projectStatus: row.project_status,
-    customerName: row.customer_name,
-    stageOrder: Number(row.stage_order),
-    stageName: row.stage_name,
-    preparedByName: row.prepared_by_name,
-    approvedByName: row.approved_by_name || null,
-    itemCount: Number(row.item_count) || 0,
-    totalCost: Number(row.total_cost) || 0,
-  }));
+  const budgets = (dataResult?.rows || []).map((row) => {
+    const totalScaled = parseAggregateScaledDecimal(row.total_cost);
+    if (totalScaled === null) {
+      throw new BudgetError('Invalid budget aggregate total_cost in database.', {
+        statusCode: 500,
+      });
+    }
+    const totalCostDecimal = formatScaledDecimal(totalScaled);
+
+    return {
+      budgetId: Number(row.budget_id),
+      projectId: Number(row.project_id),
+      designId: Number(row.design_id),
+      versionNumber: Number(row.version_number),
+      approvalStatus: row.approval_status,
+      preparedBy: row.prepared_by != null ? Number(row.prepared_by) : null,
+      createdAt: row.created_at,
+      submittedAt: row.submitted_at || null,
+      approvedAt: row.approved_at || null,
+      rejectedAt: row.rejected_at || null,
+      projectCode: row.project_code,
+      projectName: row.project_name,
+      projectStatus: row.project_status,
+      customerName: row.customer_name,
+      stageOrder: Number(row.stage_order),
+      stageName: row.stage_name,
+      preparedByName: row.prepared_by_name,
+      approvedByName: row.approved_by_name || null,
+      itemCount: Number(row.item_count) || 0,
+      totalCost: Number(totalCostDecimal),
+      totalCostDecimal,
+    };
+  });
 
   return {
     budgets,
@@ -354,7 +390,8 @@ async function listBudgets({ userId, role, search, status, page, pageSize } = {}
  * Lists active projects with an approved design version that do not currently
  * have an active DRAFT, PENDING, or APPROVED budget (eligible for a new DRAFT budget).
  */
-async function listEligibleProjectsForBudget() {
+async function listEligibleProjectsForBudget(actor) {
+  assertAuthorizedActor(actor?.userId, actor?.role);
   const sql = `
     SELECT
       p.project_id,
@@ -409,7 +446,8 @@ async function listEligibleProjectsForBudget() {
  * Retrieves full details for a single budget including project, customer,
  * design version, line items, version history, and audit history.
  */
-async function getBudgetDetails(budgetId) {
+async function getBudgetDetails(budgetId, actor) {
+  assertAuthorizedActor(actor?.userId, actor?.role);
   const parsedBudgetId = parsePositiveInteger(budgetId);
   if (!parsedBudgetId) {
     return null;
@@ -531,7 +569,26 @@ async function getBudgetDetails(budgetId) {
     changedAt: entry.changed_at,
   }));
 
-  const totalCost = roundCurrency(items.reduce((sum, item) => sum + item.totalCost, 0));
+
+  const totalScaled = (itemsResult?.rows || []).reduce((sum, item) => {
+    const scaled = parseTotalScaledDecimal(item.total_cost);
+
+    // Validate each database item against NUMERIC(14,2).
+    // The aggregate of multiple valid items may exceed this limit.
+    if (scaled === null || scaled > MAX_TOTAL_SCALED) {
+      throw new BudgetError('Invalid budget item total_cost in database.', {
+        statusCode: 500,
+      });
+    }
+
+    // BigInt keeps the aggregate exact, without imposing the
+    // individual NUMERIC(14,2) column limit on the total.
+    return sum + scaled;
+  }, 0n);
+
+  const totalCostDecimal = formatScaledDecimal(totalScaled);
+  const totalCost = Number(totalCostDecimal);
+
 
   return {
     budgetId: Number(row.budget_id),
@@ -553,6 +610,7 @@ async function getBudgetDetails(budgetId) {
     rejectedByName: row.rejected_by_name || null,
     itemCount: items.length,
     totalCost,
+    totalCostDecimal,
     project: {
       projectId: Number(row.project_id),
       projectCode: row.project_code,
