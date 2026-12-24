@@ -37,6 +37,7 @@ app.post('/login', loginRateLimiter);
 app.get('/approve/:token', publicApprovalGetLimiter);
 app.get('/approve/:token/design-file', publicApprovalGetLimiter);
 app.post('/approve/:token/decision', publicApprovalPostLimiter);
+app.get('/track/:token', publicApprovalGetLimiter);
 
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));

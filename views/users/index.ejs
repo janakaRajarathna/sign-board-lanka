@@ -1,0 +1,256 @@
+<%- include('../partials/head-theme', { title: 'Users & Access' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'users-and-access' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg max-w-6xl">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Users &amp; Access</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+        Register Project Managers and Accountants and manage their ERP login access. Active Project Managers automatically appear in the New Project assignment dropdown.
+      </p>
+    </div>
+    <a href="/projects/new" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md shrink-0">
+      <span class="material-symbols-outlined text-[18px]">add_circle</span>
+      Register New Project
+    </a>
+  </div>
+
+  <% if (typeof successMessage !== 'undefined' && successMessage) { %>
+  <div class="flex items-start gap-space-sm bg-primary-container/20 border border-primary/30 px-space-md py-space-sm text-primary" role="status">
+    <span class="material-symbols-outlined text-[20px] shrink-0 mt-0.5">check_circle</span>
+    <span class="font-body-md text-body-md"><%= successMessage %></span>
+  </div>
+  <% } %>
+
+  <% if (typeof formError !== 'undefined' && formError) { %>
+  <div class="flex items-start gap-space-sm bg-error-container border border-error/30 px-space-md py-space-sm text-on-error-container" role="alert">
+    <span class="material-symbols-outlined text-[20px] shrink-0 mt-0.5">error</span>
+    <span class="font-body-md text-body-md"><%= formError %></span>
+  </div>
+  <% } %>
+
+  <!-- REGISTER STAFF USER FORM -->
+  <section class="bg-surface-container-lowest border border-outline-variant/30 p-space-lg space-y-space-md">
+    <div class="flex items-center gap-space-xs border-b border-outline-variant/30 pb-space-sm">
+      <span class="material-symbols-outlined text-primary text-[22px]">person_add</span>
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Register Project Manager or Accountant</h2>
+    </div>
+
+    <form method="POST" action="/users" class="grid grid-cols-1 md:grid-cols-2 gap-space-md" novalidate>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <div>
+        <label for="fullName" class="block font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-1">
+          Full Name <span class="text-error">*</span>
+        </label>
+        <input
+          type="text"
+          id="fullName"
+          name="fullName"
+          value="<%= (formValues && formValues.fullName) || '' %>"
+          required
+          maxlength="150"
+          class="w-full px-3 py-2 bg-surface-container border border-outline-variant/40 text-on-surface font-body-md"
+          placeholder="e.g., Nimal Perera"
+        >
+        <% if (errors && errors.fullName) { %>
+          <p class="text-error font-body-sm mt-1"><%= errors.fullName %></p>
+        <% } %>
+      </div>
+
+      <div>
+        <label for="email" class="block font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-1">
+          Email Address <span class="text-error">*</span>
+        </label>
+        <input
+          type="email"
+          id="email"
+          name="email"
+          value="<%= (formValues && formValues.email) || '' %>"
+          required
+          maxlength="255"
+          class="w-full px-3 py-2 bg-surface-container border border-outline-variant/40 text-on-surface font-body-md"
+          placeholder="e.g., nimal@signboardlanka.lk"
+        >
+        <% if (errors && errors.email) { %>
+          <p class="text-error font-body-sm mt-1"><%= errors.email %></p>
+        <% } %>
+      </div>
+
+      <div>
+        <label for="roleName" class="block font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-1">
+          ERP Role <span class="text-error">*</span>
+        </label>
+        <select
+          id="roleName"
+          name="roleName"
+          class="w-full px-3 py-2 bg-surface-container border border-outline-variant/40 text-on-surface font-body-md"
+        >
+          <option value="PROJECT_MANAGER" <%= (!formValues || formValues.roleName === 'PROJECT_MANAGER') ? 'selected' : '' %>>Project Manager</option>
+          <option value="ACCOUNTS" <%= (formValues && formValues.roleName === 'ACCOUNTS') ? 'selected' : '' %>>Accounts</option>
+        </select>
+        <% if (errors && errors.roleName) { %>
+          <p class="text-error font-body-sm mt-1"><%= errors.roleName %></p>
+        <% } %>
+      </div>
+
+      <div></div>
+
+      <div>
+        <label for="password" class="block font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-1">
+          Password (min 8 characters) <span class="text-error">*</span>
+        </label>
+        <div class="relative">
+          <input
+            type="password"
+            id="password"
+            name="password"
+            required
+            minlength="8"
+            maxlength="128"
+            class="w-full px-3 py-2 pr-10 bg-surface-container border border-outline-variant/40 text-on-surface font-body-md"
+          >
+          <button
+            type="button"
+            class="absolute inset-y-0 right-0 px-2.5 flex items-center text-on-surface-variant hover:text-on-surface transition-colors"
+            data-toggle-password="password"
+            aria-label="Show password"
+            aria-pressed="false"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+          </button>
+        </div>
+        <% if (errors && errors.password) { %>
+          <p class="text-error font-body-sm mt-1"><%= errors.password %></p>
+        <% } %>
+      </div>
+
+      <div>
+        <label for="confirmPassword" class="block font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider mb-1">
+          Confirm Password <span class="text-error">*</span>
+        </label>
+        <div class="relative">
+          <input
+            type="password"
+            id="confirmPassword"
+            name="confirmPassword"
+            required
+            minlength="8"
+            maxlength="128"
+            class="w-full px-3 py-2 pr-10 bg-surface-container border border-outline-variant/40 text-on-surface font-body-md"
+          >
+          <button
+            type="button"
+            class="absolute inset-y-0 right-0 px-2.5 flex items-center text-on-surface-variant hover:text-on-surface transition-colors"
+            data-toggle-password="confirmPassword"
+            aria-label="Show confirm password"
+            aria-pressed="false"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">visibility</span>
+          </button>
+        </div>
+        <% if (errors && errors.confirmPassword) { %>
+          <p class="text-error font-body-sm mt-1"><%= errors.confirmPassword %></p>
+        <% } %>
+      </div>
+
+      <div class="md:col-span-2 flex justify-end pt-space-xs">
+        <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary-container hover:bg-inverse-primary text-on-primary font-label-md text-label-md uppercase transition-colors">
+          <span class="material-symbols-outlined text-[18px]">person_add</span>
+          Register &amp; Grant Access
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- STAFF DIRECTORY -->
+  <section class="bg-surface-container-lowest border border-outline-variant/30 p-space-lg space-y-space-md">
+    <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm">
+      <div class="flex items-center gap-space-xs">
+        <span class="material-symbols-outlined text-primary text-[22px]">manage_accounts</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">ERP Staff Directory</h2>
+      </div>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant uppercase"><%= (users || []).length %> Users</span>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="bg-surface-container-low text-outline font-label-sm text-label-sm uppercase tracking-wider">
+            <th class="p-space-sm">Name</th>
+            <th class="p-space-sm">Email</th>
+            <th class="p-space-sm">Role</th>
+            <th class="p-space-sm">Access Status</th>
+            <th class="p-space-sm text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-outline-variant/20 font-body-md text-body-md">
+          <% if (!users || users.length === 0) { %>
+            <tr>
+              <td colspan="5" class="p-space-md text-center text-outline">No ERP users found.</td>
+            </tr>
+          <% } else { %>
+            <% users.forEach(function(u) { %>
+              <tr class="hover:bg-surface-container/40">
+                <td class="p-space-sm font-medium text-on-surface"><%= u.fullName %></td>
+                <td class="p-space-sm font-code-tabular text-on-surface-variant"><%= u.email %></td>
+                <td class="p-space-sm">
+                  <span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-label-sm text-label-sm uppercase"><%= u.roleName %></span>
+                </td>
+                <td class="p-space-sm">
+                  <% if (u.isActive) { %>
+                    <span class="px-2 py-0.5 bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase">ACTIVE</span>
+                  <% } else { %>
+                    <span class="px-2 py-0.5 bg-error-container text-on-error-container font-label-sm text-label-sm uppercase">INACTIVE</span>
+                  <% } %>
+                </td>
+                <td class="p-space-sm text-right">
+                  <% if (u.roleName !== 'OWNER') { %>
+                    <form method="POST" action="/users/<%= encodeURIComponent(u.userId) %>/status" class="inline">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="isActive" value="<%= u.isActive ? 'false' : 'true' %>">
+                      <button type="submit" class="px-3 py-1 <%= u.isActive ? 'bg-error-container/50 hover:bg-error-container text-on-error-container' : 'bg-primary-container/30 hover:bg-primary-container text-primary hover:text-on-primary' %> font-label-sm text-label-sm uppercase transition-colors">
+                        <%= u.isActive ? 'Revoke Access' : 'Grant Access' %>
+                      </button>
+                    </form>
+                  <% } else { %>
+                    <span class="font-label-sm text-outline uppercase">Owner</span>
+                  <% } %>
+                </td>
+              </tr>
+            <% }); %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  (function initPasswordVisibilityToggles() {
+    document.querySelectorAll('[data-toggle-password]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var targetId = btn.getAttribute('data-toggle-password');
+        var input = targetId ? document.getElementById(targetId) : null;
+        if (!input) return;
+
+        var isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', isHidden ? 'true' : 'false');
+        btn.setAttribute(
+          'aria-label',
+          (isHidden ? 'Hide ' : 'Show ') + (targetId === 'confirmPassword' ? 'confirm password' : 'password')
+        );
+
+        var icon = btn.querySelector('.material-symbols-outlined');
+        if (icon) {
+          icon.textContent = isHidden ? 'visibility_off' : 'visibility';
+        }
+      });
+    });
+  })();
+</script>
+
+<%- include('../partials/project-shell-end') %>

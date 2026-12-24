@@ -750,7 +750,7 @@ SET search_path = pg_catalog, public, pg_temp
 AS $$
 DECLARE
   v_link          public.approval_links%ROWTYPE;
-  v_now           TIMESTAMPTZ := CURRENT_TIMESTAMP;
+  v_now           TIMESTAMPTZ := clock_timestamp();
   v_doc_status    VARCHAR(20);
   v_valid_until   DATE;
   v_newer_exists  BOOLEAN;
@@ -1009,6 +1009,36 @@ ALTER FUNCTION public.submit_public_approval_decision(CHAR, VARCHAR, TEXT, CHAR,
 ALTER FUNCTION public.record_approval_link_event(BIGINT, VARCHAR, CHAR, VARCHAR, JSONB) OWNER TO signboard_function_owner;
 ALTER FUNCTION public.revoke_superseded_approval_links() OWNER TO signboard_function_owner;
 
+-- Required table privileges for SECURITY DEFINER workflows.
+
+GRANT SELECT, INSERT, UPDATE
+  ON TABLE public.approval_links
+  TO signboard_function_owner;
+
+GRANT INSERT
+  ON TABLE public.approval_link_events
+  TO signboard_function_owner;
+
+GRANT SELECT, INSERT
+  ON TABLE public.customer_approval_decisions
+  TO signboard_function_owner;
+
+GRANT SELECT
+  ON TABLE public.users,
+               public.roles,
+               public.design_versions,
+               public.quotations
+  TO signboard_function_owner;
+
+-- Identity sequence privileges.
+
+GRANT USAGE, SELECT
+  ON SEQUENCE
+    public.approval_links_link_id_seq,
+    public.approval_link_events_event_id_seq,
+    public.customer_approval_decisions_decision_id_seq,
+    public.customer_decision_acknowledgements_acknowledgement_id_seq
+  TO signboard_function_owner;
 REVOKE CREATE ON SCHEMA public FROM signboard_function_owner;
 
 REVOKE ALL ON FUNCTION public.prevent_approval_record_mutation() FROM PUBLIC;

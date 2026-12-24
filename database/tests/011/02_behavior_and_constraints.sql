@@ -40,9 +40,9 @@ BEGIN
    LIMIT 1;
 
   IF v_owner_id IS NULL OR v_accounts_id IS NULL THEN
-    RAISE NOTICE 'SKIP: Missing active OWNER or ACCOUNTS user fixture';
-    RETURN;
-  END IF;
+  RAISE EXCEPTION
+    'FAIL: Required active OWNER and ACCOUNTS test users are missing';
+END IF;;
 
   PERFORM set_config('app.current_user_id', v_owner_id::text, true);
 
@@ -68,26 +68,37 @@ BEGIN
   END IF;
 
   -- Test 2: Valid branding update records history snapshot
+   -- Test 2: Logo-less branding update records complete history
   INSERT INTO public.finance_settings (
-    settings_id, currency_code, date_format, company_name,
-    company_logo_filename, company_logo_mime_type, company_logo_sha256, updated_by
+    settings_id,
+    currency_code,
+    date_format,
+    company_name,
+    company_logo_filename,
+    company_logo_mime_type,
+    company_logo_sha256,
+    updated_by
   ) VALUES (
     1, 'LKR', 'DD/MM/YYYY', 'Sign Board Lanka Original',
-    'logo-11111111-1111-4111-8111-111111111111.png', 'image/png', repeat('b', 64), v_owner_id
+    NULL, NULL, NULL, v_owner_id
   )
   ON CONFLICT (settings_id) DO UPDATE
     SET company_name = EXCLUDED.company_name,
-        company_logo_filename = EXCLUDED.company_logo_filename,
-        company_logo_mime_type = EXCLUDED.company_logo_mime_type,
-        company_logo_sha256 = EXCLUDED.company_logo_sha256,
+        company_logo_filename = NULL,
+        company_logo_mime_type = NULL,
+        company_logo_sha256 = NULL,
         updated_by = EXCLUDED.updated_by;
 
-  SELECT company_logo_filename INTO v_hist_logo
+  IF NOT EXISTS (
+    SELECT 1
     FROM public.finance_setting_history
-   ORDER BY history_id DESC
-   LIMIT 1;
-  IF v_hist_logo IS DISTINCT FROM 'logo-11111111-1111-4111-8111-111111111111.png' THEN
-    RAISE EXCEPTION 'FAIL: finance_setting_history did not mirror company_logo_filename';
+    WHERE settings_id = 1
+      AND company_name = 'Sign Board Lanka Original'
+      AND company_logo_filename IS NULL
+      AND company_logo_mime_type IS NULL
+      AND company_logo_sha256 IS NULL
+  ) THEN
+    RAISE EXCEPTION 'FAIL: Logo-less branding values were not mirrored into finance_setting_history';
   END IF;
 
   -- Test 3: Direct INSERT by signboard_app into document_branding_snapshots is denied
@@ -163,11 +174,27 @@ BEGIN
 
     -- Test 6: Assigned active PM captures DESIGN snapshot successfully
     PERFORM set_config('app.current_user_id', v_pm_assigned_id::text, true);
-    SELECT public.capture_document_branding_snapshot('DESIGN', v_active_design_id) INTO v_snap_id;
-    IF v_snap_id IS NULL THEN
-      RAISE EXCEPTION 'FAIL: Assigned active PM failed to capture DESIGN snapshot';
-    END IF;
 
+SELECT public.capture_document_branding_snapshot('DESIGN', v_active_design_id)
+INTO v_snap_id;
+
+IF v_snap_id IS NULL THEN
+  RAISE EXCEPTION 'FAIL: Assigned active PM failed to capture DESIGN snapshot';
+END IF;
+
+-- Verify snapshot supports a company without a logo
+IF NOT EXISTS (
+  SELECT 1
+  FROM public.document_branding_snapshots
+  WHERE snapshot_id = v_snap_id
+    AND company_name = 'Sign Board Lanka Original'
+    AND company_logo_filename IS NULL
+    AND company_logo_mime_type IS NULL
+    AND company_logo_sha256 IS NULL
+) THEN
+  RAISE EXCEPTION
+    'FAIL: Logo-less branding snapshot was not captured correctly';
+END IF;
     -- Test 7: Duplicate capture is idempotent (returns existing snapshot ID, keeps original)
     PERFORM set_config('app.current_user_id', v_owner_id::text, true);
     SELECT public.capture_document_branding_snapshot('DESIGN', v_active_design_id) INTO v_snap_dup;

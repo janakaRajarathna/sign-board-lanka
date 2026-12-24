@@ -418,4 +418,53 @@ REVOKE ALL ON FUNCTION public.record_finance_setting_history() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.prevent_branding_snapshot_mutation() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.capture_document_branding_snapshot(VARCHAR, BIGINT) FROM PUBLIC;
 
+-- ============================================================================
+-- Hardening: enforce complete and canonical logo metadata
+-- ============================================================================
+
+ALTER TABLE public.finance_settings
+  DROP CONSTRAINT IF EXISTS finance_settings_logo_tuple_check;
+
+ALTER TABLE public.finance_settings
+  ADD CONSTRAINT finance_settings_logo_tuple_check
+  CHECK (
+    (
+      company_logo_filename IS NULL
+      AND company_logo_mime_type IS NULL
+      AND company_logo_sha256 IS NULL
+    )
+    OR
+    (
+      company_logo_filename IS NOT NULL
+      AND company_logo_filename ~
+       '^logo-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](png|jpg|jpeg)$'
+      AND company_logo_mime_type IS NOT NULL
+      AND company_logo_mime_type IN ('image/png', 'image/jpeg')
+      AND company_logo_sha256 IS NOT NULL
+      AND company_logo_sha256 ~ '^[0-9a-f]{64}$'
+    )
+  );
+
+ALTER TABLE public.document_branding_snapshots
+  DROP CONSTRAINT IF EXISTS dbs_logo_tuple_check;
+
+ALTER TABLE public.document_branding_snapshots
+  ADD CONSTRAINT dbs_logo_tuple_check
+  CHECK (
+    (
+      company_logo_filename IS NULL
+      AND company_logo_mime_type IS NULL
+      AND company_logo_sha256 IS NULL
+    )
+    OR
+    (
+      company_logo_filename IS NOT NULL
+      AND company_logo_filename ~
+       '^logo-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](png|jpg|jpeg)$'
+      AND company_logo_mime_type IS NOT NULL
+      AND company_logo_mime_type IN ('image/png', 'image/jpeg')
+      AND company_logo_sha256 IS NOT NULL
+      AND company_logo_sha256 ~ '^[0-9a-f]{64}$'
+    )
+  );
 COMMIT;

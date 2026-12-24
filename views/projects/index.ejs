@@ -59,6 +59,20 @@
     </div>
   </div>
 
+  <% if (typeof deleted !== 'undefined' && deleted) { %>
+  <div class="flex items-start gap-space-sm bg-primary-container/20 border border-primary/30 px-space-md py-space-sm text-primary" role="status">
+    <span class="material-symbols-outlined text-[20px] shrink-0 mt-0.5">check_circle</span>
+    <span class="font-body-md text-body-md">Project deleted permanently.</span>
+  </div>
+  <% } %>
+
+  <% if (typeof deleteError !== 'undefined' && deleteError) { %>
+  <div class="flex items-start gap-space-sm bg-error-container border border-error/30 px-space-md py-space-sm text-on-error-container" role="alert">
+    <span class="material-symbols-outlined text-[20px] shrink-0 mt-0.5">error</span>
+    <span class="font-body-md text-body-md"><%= deleteError %></span>
+  </div>
+  <% } %>
+
   <!-- FILTER BAR -->
   <form method="GET" action="/projects" class="bg-surface-container-lowest border border-outline-variant/30 p-space-md flex flex-col sm:flex-row flex-wrap items-end gap-space-sm">
     <!-- Search -->
@@ -178,6 +192,19 @@
                 Cancel
               </button>
               <% } %>
+              <% if (p.projectStatus !== 'COMPLETED' && user.role === 'OWNER') { %>
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-error-container/70 hover:bg-error text-on-error-container hover:text-on-error font-label-sm text-label-sm transition-colors"
+                data-delete-project-id="<%= p.projectId %>"
+                data-delete-project-name="<%= p.projectName %>"
+                data-delete-project-code="<%= p.projectCode %>"
+                title="Permanently delete project"
+              >
+                <span class="material-symbols-outlined text-[14px]">delete</span>
+                Delete
+              </button>
+              <% } %>
             </div>
           </td>
         </tr>
@@ -285,6 +312,77 @@
     </form>
   </div>
 </dialog>
+
+<!-- DELETE PROJECT MODAL (shared across all project rows) -->
+<dialog
+  id="deleteProjectDialog"
+  class="bg-surface-container border border-outline-variant/60 shadow-2xl w-full max-w-md p-0 open:flex open:flex-col backdrop:bg-black/40"
+  aria-labelledby="deleteDialogTitle"
+  aria-modal="true"
+>
+  <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-[20px] text-error">delete_forever</span>
+      <h2 id="deleteDialogTitle" class="font-headline-sm text-headline-sm text-on-surface">Delete Project</h2>
+    </div>
+    <button
+      type="button"
+      class="p-space-xs text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors"
+      id="deleteDialogClose"
+      aria-label="Close"
+    >
+      <span class="material-symbols-outlined text-[20px]">close</span>
+    </button>
+  </div>
+  <div class="px-space-md py-space-md space-y-space-md">
+    <p class="font-body-md text-body-md text-on-surface-variant">
+      Permanently delete project
+      <strong class="text-on-surface" id="deleteProjectLabel"></strong>?
+      This only succeeds if no budgets, designs, quotations, invoices, or site visits exist.
+    </p>
+    <form method="POST" id="deleteProjectForm">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="flex items-center justify-end gap-space-sm pt-space-sm">
+        <button type="button" id="deleteDialogAbort" class="px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md transition-colors">
+          Keep Project
+        </button>
+        <button type="submit" class="inline-flex items-center gap-2 px-4 py-2 bg-error hover:bg-error/90 text-on-error font-label-md text-label-md transition-colors">
+          <span class="material-symbols-outlined text-[16px]">delete_forever</span>
+          Confirm Delete
+        </button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<script>
+(function initDeleteDialog() {
+  var dialog   = document.getElementById('deleteProjectDialog');
+  var form     = document.getElementById('deleteProjectForm');
+  var label    = document.getElementById('deleteProjectLabel');
+  var closeBtn = document.getElementById('deleteDialogClose');
+  var abortBtn = document.getElementById('deleteDialogAbort');
+
+  if (!dialog || !form) return;
+
+  function closeDialog() { dialog.close(); }
+
+  document.querySelectorAll('[data-delete-project-id]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var projectId   = btn.getAttribute('data-delete-project-id');
+      var projectCode = btn.getAttribute('data-delete-project-code') || '';
+      var projectName = btn.getAttribute('data-delete-project-name') || '';
+      if (label) label.textContent = projectCode + (projectName ? ' \u2013 ' + projectName : '');
+      form.action = '/projects/' + projectId + '/delete';
+      dialog.showModal();
+    });
+  });
+
+  if (closeBtn) closeBtn.addEventListener('click', closeDialog);
+  if (abortBtn) abortBtn.addEventListener('click', closeDialog);
+  dialog.addEventListener('click', function(e) { if (e.target === dialog) closeDialog(); });
+})();
+</script>
 
 <script>
 (function initCancelDialog() {

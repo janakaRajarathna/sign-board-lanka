@@ -2,6 +2,9 @@
 
 const projectService = require('../services/projectService');
 const siteVisitService = require('../services/siteVisitService');
+const projectStatusQrService = require('../services/projectStatusQrService');
+const emailService = require('../services/emailService');
+const { deriveBaseUrl } = require('./approvalLinkController');
 const projectValidator = require('../validators/projectValidator');
 const { generateToken } = require('../middleware/csrfProtection');
 
@@ -45,6 +48,8 @@ async function getProjects(req, res, next) {
       user,
       csrfToken,
       data,
+      deleted: req.query && req.query.deleted === '1',
+      deleteError: req.query && typeof req.query.deleteError === 'string' ? req.query.deleteError : null,
     });
   } catch (err) {
     return next(err);
@@ -82,11 +87,24 @@ async function getProjectDetails(req, res, next) {
       return next(err);
     }
 
+    let projectStatusQr = null;
+    try {
+      projectStatusQr = await projectStatusQrService.buildProjectStatusQrAssets({
+        projectId,
+        baseUrl: deriveBaseUrl(req),
+      });
+    } catch (_qrErr) {
+      projectStatusQr = null;
+    }
+
     return res.render('projects/detail', {
       user,
       csrfToken,
       p,
       siteVisits,
+      projectStatusQr,
+      qrEmailSent: req.query && req.query.qrEmailSent === '1',
+      qrEmailError: null,
     });
   } catch (err) {
     return next(err);
@@ -213,10 +231,34 @@ async function postCreateProject(req, res, next) {
 
     try {
       const created = await projectService.createProject(validation.data, user.userId);
+      let autoEmailQuery = '';
+      if (emailService.isSmtpConfigured()) {
+        try {
+          const details = await projectService.getProjectDetails(created.projectId);
+          if (details && details.customer && details.customer.email) {
+            const qr = await projectStatusQrService.buildProjectStatusQrAssets({
+              projectId: created.projectId,
+              baseUrl: deriveBaseUrl(req),
+              includePngBuffer: true,
+            });
+            await emailService.sendProjectStatusQrEmail({
+              toEmail: details.customer.email,
+              customerName: details.customer.fullName,
+              projectCode: details.projectCode,
+              projectName: details.projectName,
+              trackUrl: qr.trackUrl,
+              qrPngBuffer: qr.qrPngBuffer,
+            });
+            autoEmailQuery = '?qrEmailSent=1';
+          }
+        } catch (_autoEmailErr) {
+          // Non-blocking: project registration succeeds even if SMTP delivery fails
+        }
+      }
       if (typeof req?.accepts === 'function' && !req.accepts('html')) {
         return res.status(201).json(created);
       }
-      return res.redirect(`/projects/${created.projectId}`);
+      return res.redirect(`/projects/${created.projectId}${autoEmailQuery}`);
     } catch (err) {
       if (err && err.name === 'ProjectCreationError') {
         const status = err.statusCode || 400;
@@ -322,6 +364,107 @@ async function postCancelProject(req, res, next) {
   }
 }
 
+/**
+ * POST /projects/:projectId/status-qr/email
+ * Sends the customer's Project Status QR & tracking link to their registered email.
+ */
+async function postSendProjectStatusQrEmail(req, res, next) {
+  try {
+    const user = req && req.session ? req.session.user : null;
+    if (!user || typeof user !== 'object' || Array.isArray(user)) {
+      res.status(403);
+      if (typeof req?.accepts === 'function' && !req.accepts('html')) {
+        return res.json({ error: 'Forbidden' });
+      }
+      return res.type('html').send('Forbidden');
+    }
+
+    const projectId = req.authorizedProjectId;
+    const [p, siteVisits] = await Promise.all([
+      projectService.getProjectDetails(projectId),
+      siteVisitService.listProjectSiteVisits(projectId),
+    ]);
+    if (!p) {
+      const notFound = new Error('Project not found');
+      notFound.statusCode = 404;
+      return next(notFound);
+    }
+
+    const qr = await projectStatusQrService.buildProjectStatusQrAssets({
+      projectId,
+      baseUrl: deriveBaseUrl(req),
+      includePngBuffer: true,
+    });
+
+    try {
+      const sent = await emailService.sendProjectStatusQrEmail({
+        toEmail: p.customer && p.customer.email,
+        customerName: p.customer && p.customer.fullName,
+        projectCode: p.projectCode,
+        projectName: p.projectName,
+        trackUrl: qr.trackUrl,
+        qrPngBuffer: qr.qrPngBuffer,
+      });
+
+      if (typeof req?.accepts === 'function' && !req.accepts('html')) {
+        return res.status(200).json({ sent: true, recipient: sent.recipient, messageId: sent.messageId });
+      }
+      return res.redirect(`/projects/${projectId}?qrEmailSent=1`);
+    } catch (err) {
+      if (err && err.name === 'EmailError') {
+        const status = err.statusCode || 400;
+        if (typeof req?.accepts === 'function' && !req.accepts('html')) {
+          return res.status(status).json({ error: err.message });
+        }
+        return res.status(status).render('projects/detail', {
+          user,
+          csrfToken: generateToken(req),
+          p,
+          siteVisits,
+          projectStatusQr: qr,
+          qrEmailSent: false,
+          qrEmailError: err.message,
+        });
+      }
+      throw err;
+    }
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
+ * POST /projects/:projectId/delete
+ * Hard-deletes a project that has no operational or financial records.
+ * Access: OWNER only.
+ */
+async function postDeleteProject(req, res, next) {
+  try {
+    const user = requireSessionUser(req, res);
+    if (!user) return;
+
+    const projectId = req.authorizedProjectId;
+    try {
+      const deleted = await projectService.deleteProject(projectId, user.userId);
+      if (typeof req?.accepts === 'function' && !req.accepts('html')) {
+        return res.status(200).json({ deleted: true, ...deleted });
+      }
+      return res.redirect('/projects?deleted=1');
+    } catch (err) {
+      if (err && err.name === 'ProjectDeletionError') {
+        const status = err.statusCode || 400;
+        if (typeof req?.accepts === 'function' && !req.accepts('html')) {
+          return res.status(status).json({ error: err.message });
+        }
+        return res.redirect(`/projects?deleteError=${encodeURIComponent(err.message)}`);
+      }
+      throw err;
+    }
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   getProjects,
   getNewProject,
@@ -330,4 +473,6 @@ module.exports = {
   postCreateProject,
   getProjectDetails,
   postCancelProject,
+  postDeleteProject,
+  postSendProjectStatusQrEmail,
 };

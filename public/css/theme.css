@@ -131,17 +131,17 @@ html[data-theme="light"] {
   /* Primary and secondary */
   --sbl-primary: 33 81 218; /* #2151da */
   --sbl-on-primary: 255 255 255; /* #ffffff */
-  --sbl-primary-container: 220 225 255; /* #dce1ff */
-  --sbl-on-primary-container: 0 21 81; /* #001551 */
-  --sbl-primary-hover: 195 207 252; /* #c3cffc */
+  --sbl-primary-container: 138 171 245; /* #8aabf5 */
+  --sbl-on-primary-container: 10 20 55; /* #0a1437 */
+  --sbl-primary-hover: 112 150 238; /* #7096ee */
   --sbl-secondary: 0 67 149; /* #004395 */
-  --sbl-secondary-container: 216 226 255; /* #d8e2ff */
-  --sbl-on-secondary-container: 0 26 66; /* #001a42 */
+  --sbl-secondary-container: 158 186 247; /* #9ebaf7 */
+  --sbl-on-secondary-container: 10 20 55; /* #0a1437 */
 
   /* Borders, inputs, buttons */
   --sbl-border: 197 203 224; /* #c5cbe0 */
   --sbl-input: 221 228 244; /* same channels as --sbl-surface */
-  --sbl-button-primary: 220 225 255; /* same channels as --sbl-primary-container */
+  --sbl-button-primary: 138 171 245; /* same channels as --sbl-primary-container */
   --sbl-button-secondary: 208 216 239; /* same channels as --sbl-surface-high */
 
   /* Status */
@@ -218,4 +218,11 @@ html,
 body {
   background-color: rgb(var(--sbl-background));
   color: rgb(var(--sbl-text));
+  font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Ensure light-mode buttons on primary-container always have readable dark text */
+html[data-theme="light"] .bg-primary-container.text-on-primary,
+html[data-theme="light"] .hover\:bg-primary-container:hover.hover\:text-on-primary:hover {
+  color: rgb(var(--sbl-on-primary-container));
 }

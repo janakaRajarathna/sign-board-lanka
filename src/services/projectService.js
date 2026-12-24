@@ -810,6 +810,70 @@ async function cancelProject(projectId, ownerUserId, reason) {
   }
 }
 
+class ProjectDeletionError extends Error {
+  constructor(message, { statusCode = 400, code = 'PROJECT_DELETION_ERROR' } = {}) {
+    super(message);
+    this.name = 'ProjectDeletionError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+/**
+ * Hard-deletes a project via public.delete_project() ONLY when it has no
+ * operational, approval, or financial child records.
+ */
+async function deleteProject(projectId, userId) {
+  const parsedProjectId = parsePositiveInteger(projectId);
+  if (!parsedProjectId) {
+    throw new ProjectDeletionError('Invalid project ID.', { statusCode: 400 });
+  }
+  const parsedUserId = parsePositiveInteger(userId);
+  if (!parsedUserId) {
+    throw new ProjectDeletionError('Authenticated OWNER user is required.', { statusCode: 401 });
+  }
+
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.current_user_id', $1, true)`, [String(parsedUserId)]);
+    const res = await client.query(
+      `SELECT project_id, project_code FROM public.delete_project($1)`,
+      [parsedProjectId]
+    );
+    await client.query('COMMIT');
+    const row = res.rows[0] || {};
+    return {
+      projectId: Number(row.project_id || parsedProjectId),
+      projectCode: row.project_code || null,
+    };
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch (_) { /* ignore */ }
+    if (err instanceof ProjectDeletionError) throw err;
+    if (err && err.code === '42501') {
+      throw new ProjectDeletionError(err.message || 'Forbidden', { statusCode: 403, code: 'FORBIDDEN' });
+    }
+    if (err && err.code === 'P0002') {
+      throw new ProjectDeletionError('Project not found.', { statusCode: 404, code: 'NOT_FOUND' });
+    }
+    if (err && err.code === '23503') {
+      throw new ProjectDeletionError(
+        err.message || 'Cannot delete project because it has operational or financial records. Cancel it instead.',
+        { statusCode: 409, code: 'PROJECT_HAS_RECORDS' }
+      );
+    }
+    if (err && err.code === '42883') {
+      throw new ProjectDeletionError(
+        'Project deletion database function (Migration 013) is not installed yet.',
+        { statusCode: 500, code: 'MIGRATION_013_MISSING' }
+      );
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   listProjects,
   getProjectDetails,
@@ -821,4 +885,6 @@ module.exports = {
   ProjectCreationError,
   cancelProject,
   ProjectCancellationError,
+  deleteProject,
+  ProjectDeletionError,
 };

@@ -222,27 +222,20 @@ describe('Owner Dashboard EJS View Data Binding Tests', () => {
     assert.ok(html.includes('All submitted project budgets have been authorized.'));
   });
 
-  it('8. should render recent activity feed with transitions, user, and reason', async () => {
+  it('8. should not render the removed Activity Feed section on owner dashboard', async () => {
     const data = createFullOwnerData();
     const html = await renderView(data);
 
-    assert.ok(html.includes('PRJ-2026-001'));
-    assert.ok(html.includes('moved to <span class="text-primary font-medium">Budget &amp; Quotation</span> (from Design)'));
-    assert.ok(html.includes('By Project Manager 01'));
-
-    // Manual change with reason
-    assert.ok(html.includes('PRJ-2026-003'));
-    assert.ok(html.includes('(MANUAL)'));
-    assert.ok(html.includes('By System Owner'));
-    assert.ok(html.includes('Reason: "Client requested cancellation due to relocation"'));
+    assert.ok(!html.includes('Activity Feed'));
+    assert.ok(!html.includes('View Complete Audit Trail'));
   });
 
-  it('9. should render empty state when recent activity is empty', async () => {
+  it('9. should render Delete action button for ACTIVE projects in Recent Projects Overview', async () => {
     const data = createFullOwnerData();
-    data.recentActivity = [];
     const html = await renderView(data);
 
-    assert.ok(html.includes('No recent activity recorded.'));
+    assert.ok(html.includes('data-cancel-project-id="1"'));
+    assert.ok(html.includes('Delete'));
   });
 
   it('10. should render recent projects table with status badges and handle null PM as Unassigned', async () => {
@@ -335,7 +328,6 @@ describe('Owner Dashboard EJS View Data Binding Tests', () => {
 
     assert.ok(html.includes('0 active client projects'));
     assert.ok(html.includes('No Pending Approvals'));
-    assert.ok(html.includes('No recent activity recorded.'));
     assert.ok(html.includes('No projects found in the system.'));
     assert.ok(!html.includes('NaN'));
     assert.ok(!html.includes('undefined'));

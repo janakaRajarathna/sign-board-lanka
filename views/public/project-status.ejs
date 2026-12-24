@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title><%= statusData.projectCode %> — Project Status | Sign Board Lanka</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 24px 16px; line-height: 1.5; }
+    .container { max-width: 760px; margin: 0 auto; }
+    .card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 24px; box-shadow: 0 1px 3px rgba(15,23,42,0.06); margin-bottom: 16px; }
+    .brand { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569; margin-bottom: 8px; }
+    .header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    h1 { font-size: 22px; color: #0f172a; }
+    .code { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #e2e8f0; color: #1e293b; padding: 3px 8px; border-radius: 4px; margin-right: 8px; }
+    .badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 10px; border-radius: 4px; }
+    .badge-active { background: #dcfce7; color: #166534; }
+    .badge-completed { background: #dbeafe; color: #1e40af; }
+    .badge-cancelled { background: #fee2e2; color: #991b1b; }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; }
+    .meta-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-weight: 600; }
+    .meta-val { font-weight: 600; color: #0f172a; margin-top: 2px; }
+    .current-stage { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; padding: 16px; margin-top: 16px; }
+    .current-stage-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #1d4ed8; font-weight: 700; }
+    .current-stage-name { font-size: 18px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+    h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: #334155; margin-bottom: 14px; }
+    .stages { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    .stage-item { border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; font-size: 13px; background: #f8fafc; }
+    .stage-completed { border-color: #86efac; background: #f0fdf4; color: #166534; }
+    .stage-current { border-color: #3b82f6; background: #eff6ff; color: #1e3a8a; font-weight: 700; }
+    .stage-upcoming { color: #64748b; }
+    .stage-num { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; display: block; }
+    .updates { list-style: none; }
+    .update-item { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+    .update-item:last-child { border-bottom: none; }
+    .update-date { color: #64748b; font-size: 12px; white-space: nowrap; }
+    .footer { text-align: center; font-size: 12px; color: #64748b; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="card">
+      <div class="brand" style="display:flex;align-items:center;gap:10px;">
+        <img src="/images/sbl-logo.png" alt="Sign Board Lanka" style="height:34px;width:auto;object-fit:contain;">
+        <span>Sign Board Lanka — Project Status</span>
+      </div>
+      <div class="header-row">
+        <div>
+          <span class="code"><%= statusData.projectCode %></span>
+          <h1><%= statusData.projectName %></h1>
+        </div>
+        <span class="badge <%= statusData.projectStatus === 'COMPLETED' ? 'badge-completed' : (statusData.projectStatus === 'CANCELLED' ? 'badge-cancelled' : 'badge-active') %>">
+          <%= statusData.projectStatus %>
+        </span>
+      </div>
+
+      <div class="meta">
+        <div>
+          <div class="meta-label">Customer</div>
+          <div class="meta-val"><%= statusData.customerName %></div>
+        </div>
+        <div>
+          <div class="meta-label">Registered</div>
+          <div class="meta-val"><%= formatDate(statusData.createdAt) %></div>
+        </div>
+        <% if (statusData.completedAt) { %>
+        <div>
+          <div class="meta-label">Completed</div>
+          <div class="meta-val"><%= formatDate(statusData.completedAt) %></div>
+        </div>
+        <% } %>
+      </div>
+
+      <div class="current-stage">
+        <div class="current-stage-label">Current Stage (<%= statusData.currentStage.stageOrder %> of <%= statusData.stages.length %>)</div>
+        <div class="current-stage-name"><%= statusData.currentStage.stageName %></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Project Progress</h2>
+      <ol class="stages">
+        <% statusData.stages.forEach(function(st) { %>
+          <li class="stage-item stage-<%= st.state %>">
+            <span class="stage-num">Stage <%= st.stageOrder %> · <%= st.state === 'completed' ? 'Done' : (st.state === 'current' ? 'In Progress' : 'Pending') %></span>
+            <span><%= st.stageName %></span>
+          </li>
+        <% }); %>
+      </ol>
+    </section>
+
+    <% if (Array.isArray(statusData.recentUpdates) && statusData.recentUpdates.length > 0) { %>
+    <section class="card">
+      <h2>Stage Milestones</h2>
+      <ul class="updates">
+        <% statusData.recentUpdates.forEach(function(u) { %>
+          <li class="update-item">
+            <span>Reached <strong><%= u.stageName %></strong></span>
+            <span class="update-date"><%= formatDateTime(u.changedAt) %></span>
+          </li>
+        <% }); %>
+      </ul>
+    </section>
+    <% } %>
+
+    <div class="footer">Sign Board Lanka — Live Customer Project Tracker</div>
+  </main>
+</body>
+</html>

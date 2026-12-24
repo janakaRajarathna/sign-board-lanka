@@ -55,8 +55,10 @@ BEGIN
    );
 
   IF v_missing_cols IS NOT NULL THEN
-    RAISE EXCEPTION 'FAIL: Missing Migration 011 column(s): %', array_to_string(v_missing_cols, ', ');
-  END IF;
+  RAISE EXCEPTION
+    'FAIL: Missing required branding columns: %',
+    array_to_string(v_missing_cols, ', ');
+END IF;
 
   -- 3. SECURITY DEFINER ownership & search_path on record_finance_setting_history and capture_document_branding_snapshot
   SELECT string_agg(p.proname, ', ')

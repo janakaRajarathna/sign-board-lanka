@@ -6,6 +6,7 @@
   var roleLabel = isOwner ? 'System Owner' : (isAccounts ? 'Accounts' : 'Project Manager');
   var currentPath = typeof activePath === 'string' ? activePath : '';
   var dashActive = currentPath === 'dashboard';
+  var usersActive = currentPath === 'users-and-access';
   var projectsActive = currentPath === 'projects' || currentPath === 'projects-detail';
   var siteVisitsActive = currentPath === 'site-visits';
   var designsActive = currentPath === 'designs' || currentPath === 'designs-detail';
@@ -25,8 +26,8 @@
   <div class="flex flex-col flex-1 min-h-0">
     <div class="h-16 px-space-md border-b border-outline-variant/30 flex items-center justify-between bg-surface-container-lowest">
       <div class="flex items-center gap-space-sm min-w-0">
-        <div class="w-9 h-9 bg-primary-container flex items-center justify-center text-on-primary-container font-headline-sm text-headline-sm border border-primary/40 shrink-0">
-          <span class="material-symbols-outlined text-[20px]"><%= iconName %></span>
+        <div class="w-9 h-9 bg-white flex items-center justify-center border border-outline-variant/40 p-0.5 shrink-0">
+          <img src="/images/sbl-logo.png" alt="Sign Board Lanka" class="w-full h-full object-contain">
         </div>
         <div class="flex flex-col justify-center min-w-0">
           <div class="flex items-center gap-space-xs">
@@ -48,6 +49,14 @@
           <span class="material-symbols-outlined text-[18px]">dashboard</span>
           <span class="font-body-md text-body-md">Dashboard</span>
         </a>
+        <% if (isOwner) { %>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= usersActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/users"
+           <% if (usersActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">manage_accounts</span>
+          <span class="font-body-md text-body-md">Users &amp; Access</span>
+        </a>
+        <% } %>
         <% if (!isAccounts) { %>
         <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= projectsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
            href="/projects"

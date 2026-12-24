@@ -4,6 +4,7 @@ const healthController = require('../controllers/healthController');
 const authController = require('../controllers/authController');
 const dashboardController = require('../controllers/dashboardController');
 const customerController = require('../controllers/customerController');
+const userController = require('../controllers/userController');
 const projectController = require('../controllers/projectController');
 const siteVisitController = require('../controllers/siteVisitController');
 const budgetController = require('../controllers/budgetController');
@@ -16,6 +17,7 @@ const financialReportsController = require('../controllers/financialReportsContr
 const productionApprovalController = require('../controllers/productionApprovalController');
 const approvalLinkController = require('../controllers/approvalLinkController');
 const publicApprovalController = require('../controllers/publicApprovalController');
+const projectStatusController = require('../controllers/projectStatusController');
 const documentPreviewController = require('../controllers/documentPreviewController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
@@ -55,6 +57,12 @@ router.post(
   '/approve/:token/decision',
   publicApprovalSecurityHeaders,
   publicApprovalController.postPublicDecision
+);
+
+router.get(
+  '/track/:token',
+  publicApprovalSecurityHeaders,
+  projectStatusController.getPublicProjectStatus
 );
 
 // Phase 3: Internal Approval Link & QR Administration (service enforces DESIGN=OWNER only, QUOTATION=OWNER|ACCOUNTS)
@@ -137,6 +145,28 @@ router.get(
 
 router.get('/dashboard', requireAuth, dashboardController.getDashboard);
 router.post('/logout', requireAuth, authController.postLogout);
+
+// Users & Access – OWNER-only staff registration (PROJECT_MANAGER & ACCOUNTS)
+router.get(
+  '/users',
+  requireAuth,
+  requireRole('OWNER'),
+  userController.getUsersPage
+);
+
+router.post(
+  '/users',
+  requireAuth,
+  requireRole('OWNER'),
+  userController.postCreateUser
+);
+
+router.post(
+  '/users/:userId/status',
+  requireAuth,
+  requireRole('OWNER'),
+  userController.postToggleUserStatus
+);
 
 // Customers – directory & profile (OWNER only)
 router.get(
@@ -518,6 +548,22 @@ router.post(
   requireRole('OWNER'),
   requireProjectAccess(),
   projectController.postCancelProject
+);
+
+router.post(
+  '/projects/:projectId/delete',
+  requireAuth,
+  requireRole('OWNER'),
+  requireProjectAccess(),
+  projectController.postDeleteProject
+);
+
+router.post(
+  '/projects/:projectId/status-qr/email',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  requireProjectAccess(),
+  projectController.postSendProjectStatusQrEmail
 );
 
 // Special Production Approval (OWNER only, registered BEFORE /projects/:projectId catch-all)

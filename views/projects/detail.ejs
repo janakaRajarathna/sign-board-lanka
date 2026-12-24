@@ -119,6 +119,59 @@
   </div>
   <% } %>
 
+  <% if (typeof projectStatusQr !== 'undefined' && projectStatusQr) { %>
+  <!-- CUSTOMER PROJECT STATUS QR -->
+  <section class="bg-surface-container-lowest border border-outline-variant/30 p-space-md flex flex-col sm:flex-row items-center gap-space-md">
+    <div class="bg-white p-2.5 border border-outline-variant/30 shrink-0">
+      <img src="<%= projectStatusQr.qrDataUrl %>" alt="Project Status QR Code" width="140" height="140">
+    </div>
+    <div class="space-y-space-xs flex-1 min-w-0">
+      <div class="flex items-center gap-space-xs">
+        <span class="material-symbols-outlined text-primary text-[20px]">qr_code_2</span>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Customer Project Status QR</h2>
+      </div>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        Share this QR code or link with the customer so they can scan it anytime to view live project status and stage progress.
+      </p>
+      <input type="text" readonly value="<%= projectStatusQr.trackUrl %>" class="w-full p-2 bg-surface-container border border-outline-variant/40 font-code-tabular text-body-sm text-on-surface">
+      <div class="flex flex-wrap gap-space-sm pt-1">
+        <a href="<%= projectStatusQr.qrDataUrl %>" download="project-status-<%= p.projectCode %>.png" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary-container text-on-primary font-label-sm uppercase">
+          <span class="material-symbols-outlined text-[16px]">download</span>
+          Download QR PNG
+        </a>
+        <a href="<%= projectStatusQr.trackUrl %>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm uppercase">
+          <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+          Open Customer Status Page
+        </a>
+        <% if (customer.email) { %>
+        <form method="POST" action="/projects/<%= encodeURIComponent(p.projectId) %>/status-qr/email" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-secondary-container hover:bg-secondary text-on-secondary-container hover:text-on-secondary font-label-sm uppercase transition-colors">
+            <span class="material-symbols-outlined text-[16px]">mail</span>
+            Email QR to <%= customer.email %>
+          </button>
+        </form>
+        <% } else { %>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-container text-outline font-label-sm uppercase">
+          <span class="material-symbols-outlined text-[16px]">mail_off</span>
+          No customer email on file
+        </span>
+        <% } %>
+      </div>
+      <% if (typeof qrEmailSent !== 'undefined' && qrEmailSent) { %>
+      <div class="p-2 bg-primary-container/20 border border-primary/30 text-primary font-body-sm">
+        Project Status QR email sent to <strong><%= customer.email %></strong>.
+      </div>
+      <% } %>
+      <% if (typeof qrEmailError !== 'undefined' && qrEmailError) { %>
+      <div class="p-2 bg-error-container border border-error/30 text-on-error-container font-body-sm" role="alert">
+        <%= qrEmailError %>
+      </div>
+      <% } %>
+    </div>
+  </section>
+  <% } %>
+
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg">
 
     <!-- PROJECT INFO CARD -->
