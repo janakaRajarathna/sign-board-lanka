@@ -10,6 +10,9 @@
   var isOwner = user && user.role === 'OWNER';
   var isDraft = q.quotationStatus === 'DRAFT';
   var decisionAction = fValues.decisionAction || '';
+  var aData = typeof approvalData !== 'undefined' && approvalData ? approvalData : { links: [], decisions: [] };
+  var approvalLinks = Array.isArray(aData.links) ? aData.links : [];
+  var customerDecisions = Array.isArray(aData.decisions) ? aData.decisions : [];
 
   var DECISION_SOURCE_LABELS = {
     EMAIL: 'Email',
@@ -64,6 +67,14 @@
       <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
         <%= q.projectCode %> — <%= q.projectName %> (<%= q.customerName %>) · Linked Budget v<%= q.budgetVersionNumber %> (<%= q.budgetApprovalStatus %>)
       </p>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap">
+      <a href="/documents/quotations/<%= encodeURIComponent(q.quotationId) %>/preview" class="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container text-on-surface font-label-sm uppercase border border-outline-variant/40">
+        Preview A4
+      </a>
+      <a href="/documents/quotations/<%= encodeURIComponent(q.quotationId) %>/pdf" class="px-3 py-1.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm uppercase">
+        Download PDF
+      </a>
     </div>
   </div>
 
@@ -372,6 +383,98 @@
           Create New Quotation Version (v<%= q.versionNumber + 1 %>)
         </button>
       </form>
+    <% } %>
+  </div>
+
+  <!-- CUSTOMER PORTAL QR APPROVAL & DECISIONS -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-md">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm border-b border-outline-variant/30 pb-space-sm">
+      <div>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Customer QR Approval &amp; Portal Decisions</h2>
+        <p class="font-body-sm text-body-sm text-on-surface-variant">
+          Generate a public QR approval link when status is SENT (14 days, capped by valid until). Portal decisions require internal confirmation above.
+        </p>
+      </div>
+      <% if (q.quotationStatus === 'SENT') { %>
+        <form method="POST" action="/approval-links">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="resourceType" value="QUOTATION">
+          <input type="hidden" name="resourceId" value="<%= q.quotationId %>">
+          <button type="submit" class="h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md cursor-pointer">
+            Generate / Rotate QR Link
+          </button>
+        </form>
+      <% } %>
+    </div>
+
+    <% if (customerDecisions.length > 0) { %>
+      <div class="space-y-space-sm">
+        <h3 class="font-label-md uppercase text-on-surface-variant">Customer Portal Decisions</h3>
+        <% customerDecisions.forEach(function(dec) { %>
+          <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/40 flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+            <div class="space-y-1 font-body-sm">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm uppercase"><%= dec.decision %></span>
+                <span class="font-code-tabular text-label-sm text-on-surface-variant">v<%= dec.versionNumber %> · <%= fmtDateTime(dec.submittedAt) %></span>
+                <% if (dec.isAcknowledged) { %>
+                  <span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-label-sm uppercase">Acknowledged by <%= dec.acknowledgedByName || 'Staff' %></span>
+                <% } else { %>
+                  <span class="px-2 py-0.5 bg-tertiary-container text-on-tertiary-container font-label-sm uppercase">Pending Internal Confirmation</span>
+                <% } %>
+              </div>
+              <% if (dec.customerComment) { %>
+                <p class="text-on-surface whitespace-pre-line"><%= dec.customerComment %></p>
+              <% } %>
+            </div>
+            <% if (!dec.isAcknowledged) { %>
+              <form method="POST" action="/approval-links/decisions/<%= encodeURIComponent(dec.decisionId) %>/acknowledge" class="shrink-0">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button type="submit" class="h-8 px-3 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm uppercase cursor-pointer">
+                  Acknowledge
+                </button>
+              </form>
+            <% } %>
+          </div>
+        <% }); %>
+      </div>
+    <% } %>
+
+    <% if (approvalLinks.length > 0) { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container border-b border-outline-variant/30 font-label-sm text-on-surface-variant uppercase">
+              <th class="px-space-sm py-2">Status</th>
+              <th class="px-space-sm py-2">Created</th>
+              <th class="px-space-sm py-2">Expires</th>
+              <th class="px-space-sm py-2">Issued By</th>
+              <th class="px-space-sm py-2 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% approvalLinks.forEach(function(lnk) { %>
+              <tr>
+                <td class="px-space-sm py-2 font-label-sm uppercase"><%= lnk.status %></td>
+                <td class="px-space-sm py-2 font-code-tabular"><%= fmtDateTime(lnk.createdAt) %></td>
+                <td class="px-space-sm py-2 font-code-tabular"><%= fmtDateTime(lnk.expiresAt) %></td>
+                <td class="px-space-sm py-2"><%= lnk.createdByName || '—' %></td>
+                <td class="px-space-sm py-2 text-right">
+                  <% if (lnk.status === 'ACTIVE') { %>
+                    <form method="POST" action="/approval-links/<%= encodeURIComponent(lnk.linkId) %>/revoke" class="inline">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button type="submit" class="px-2.5 py-1 bg-error-container text-on-error-container font-label-sm uppercase cursor-pointer">Revoke</button>
+                    </form>
+                  <% } else { %>
+                    <span class="text-on-surface-variant font-label-sm"><%= lnk.revokeReason || '—' %></span>
+                  <% } %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <p class="font-body-sm text-on-surface-variant">No public QR approval links issued for this quotation yet.</p>
     <% } %>
   </div>
 

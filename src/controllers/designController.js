@@ -2,8 +2,25 @@
 
 const fs = require('fs');
 const designService = require('../services/designService');
+const approvalLinkService = require('../services/approvalLinkService');
 const { VALID_APPROVAL_STATUSES, parsePositiveInteger } = require('../validators/designValidator');
 const { generateToken } = require('../middleware/csrfProtection');
+
+async function loadDesignApprovalDataSafe(user, designId) {
+  if (!user || user.role !== 'OWNER') {
+    return { links: [], decisions: [] };
+  }
+  try {
+    return await approvalLinkService.listApprovalLinksForResource({
+      userId: user.userId,
+      role: user.role,
+      resourceType: 'DESIGN',
+      resourceId: designId,
+    });
+  } catch (_err) {
+    return { links: [], decisions: [] };
+  }
+}
 
 const ALLOWED_ROLES = new Set(['OWNER', 'PROJECT_MANAGER']);
 
@@ -100,10 +117,12 @@ async function renderDesignDetailWithError(
       return next(err);
     }
     const csrfToken = generateToken(req);
+    const approvalData = await loadDesignApprovalDataSafe(user, designId);
     return res.status(statusCode).render('designs/detail', {
       user,
       csrfToken,
       design,
+      approvalData,
       designError,
       fieldErrors: fieldErrors || {},
       formValues: formValues || {},
@@ -210,10 +229,12 @@ async function getDesignDetails(req, res, next) {
     }
 
     const csrfToken = generateToken(req);
+    const approvalData = await loadDesignApprovalDataSafe(user, designId);
     return res.render('designs/detail', {
       user,
       csrfToken,
       design,
+      approvalData,
       designError: null,
       fieldErrors: {},
       formValues: {},

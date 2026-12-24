@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title><%= documentTitle %></title>
+  <%- include('partials/a4-styles', { isPdf: isPdf }) %>
+</head>
+<body>
+  <% if (!isPdf) { %>
+    <div class="toolbar">
+      <span><strong>A4 Preview:</strong> <%= documentTitle %></span>
+      <div>
+        <a class="secondary" href="javascript:history.back()">Back</a>
+        <a href="<%= typeof pdfUrl !== 'undefined' && pdfUrl ? pdfUrl : ('/documents/invoices/' + encodeURIComponent(invoice.invoiceId || '') + '/pdf') %>">Download PDF</a>
+      </div>
+    </div>
+  <% } %>
+
+  <main class="sheet">
+    <%- include('partials/a4-header', { branding: branding, docHeading: 'Invoice', docRef: invoice.invoiceNumber, docStatus: invoice.invoiceStatus }) %>
+
+    <% if (!invoice.balanceIntegrityValid) { %>
+      <div class="warning"><strong>Balance Integrity Notice:</strong> <%= invoice.balanceIntegrityWarning %></div>
+    <% } %>
+
+    <div class="grid-2">
+      <div class="box">
+        <h3>Billed To</h3>
+        <p><strong><%= customer.fullName || '—' %></strong><% if (customer.address) { %>&#10;<%= customer.address %><% } %><% if (customer.phone) { %>&#10;Tel: <%= customer.phone %><% } %><% if (customer.email) { %>&#10;<%= customer.email %><% } %></p>
+      </div>
+      <div class="box">
+        <h3>Invoice Details</h3>
+        <p>Project: <%= invoice.projectCode %> — <%= invoice.projectName %>
+Issue Date: <%= invoice.invoiceDate %>
+Linked Quotation: <%= invoice.quotationNumber || '—' %>
+Currency: <%= invoice.currencyCode || 'Unspecified' %>
+Issued By: <%= invoice.issuedByName || '—' %></p>
+      </div>
+    </div>
+
+    <table class="doc-table">
+      <thead>
+        <tr>
+          <th style="width:45%;">Item &amp; Description</th>
+          <th class="num" style="width:12%;">Qty</th>
+          <th class="num" style="width:21%;">Unit Price</th>
+          <th class="num" style="width:22%;">Line Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (invoice.items.length === 0) { %>
+          <tr><td colspan="4" style="text-align:center;color:#64748b;">No linked quotation line items available.</td></tr>
+        <% } else { %>
+          <% invoice.items.forEach(function(item) { %>
+            <tr>
+              <td>
+                <strong><%= item.itemName %></strong>
+                <% if (item.description) { %><div style="color:#475569;font-size:9.5px;margin-top:2px;"><%= item.description %></div><% } %>
+              </td>
+              <td class="num"><%= item.quantity %></td>
+              <td class="num"><%= item.unitPriceFormatted %></td>
+              <td class="num"><%= item.totalPriceFormatted %></td>
+            </tr>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+
+    <% if (invoice.itemsSourceNote) { %>
+      <p style="font-size:9px;color:#64748b;margin-top:-10px;margin-bottom:12px;"><%= invoice.itemsSourceNote %></p>
+    <% } %>
+
+    <div class="totals-wrap">
+      <div class="totals">
+        <div class="row"><span>Subtotal</span><span><%= invoice.subtotalFormatted %></span></div>
+        <% if (invoice.taxEnabled) { %>
+          <div class="row"><span><%= invoice.taxName %><% if (invoice.taxRateFormatted) { %> (<%= invoice.taxRateFormatted %>%)<% } %></span><span><%= invoice.taxAmountFormatted %></span></div>
+        <% } %>
+        <div class="row grand"><span>Invoice Total</span><span><%= invoice.totalAmountFormatted %></span></div>
+        <div class="row"><span>Effective Advance Paid</span><span><%= invoice.effectiveAdvancePaidFormatted %></span></div>
+        <div class="row"><span>Effective Total Paid</span><span><%= invoice.effectiveTotalPaidFormatted %></span></div>
+        <div class="row grand"><span>Outstanding Balance</span><span><%= invoice.balanceAmountFormatted %></span></div>
+      </div>
+    </div>
+
+    <% if (invoice.payments && invoice.payments.length > 0) { %>
+      <h3 style="font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:6px;">Payment Ledger</h3>
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Type</th>
+            <th>Method</th>
+            <th>Date</th>
+            <th class="num">Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% invoice.payments.forEach(function(p) { %>
+            <tr>
+              <td><%= p.referenceLabel %></td>
+              <td><%= p.paymentType %></td>
+              <td><%= p.paymentMethod %></td>
+              <td><%= p.paymentDate %></td>
+              <td class="num"><%= p.amountFormatted %></td>
+              <td><%= p.reversalStatus === 'APPROVED' ? 'REVERSED' : (p.reversalStatus === 'PENDING' ? 'REVERSAL PENDING' : (p.reversalStatus === 'REJECTED' ? 'EFFECTIVE (REVERSAL REJECTED)' : 'EFFECTIVE')) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+
+    <footer class="doc-footer">
+      <span>Generated: <%= generatedAt %></span>
+      <span><%= branding && branding.isSnapshot ? 'Historical branding snapshot preserved' : 'Sign Board Lanka ERP' %></span>
+    </footer>
+  </main>
+</body>
+</html>

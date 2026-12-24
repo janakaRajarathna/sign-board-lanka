@@ -1,6 +1,7 @@
 'use strict';
 
 const financeFoundationService = require('./financeFoundationService');
+const { captureDocumentBrandingSnapshot } = require('./brandingSnapshotService');
 const {
   parsePositiveInteger,
   parseScaledDecimal,
@@ -392,6 +393,11 @@ async function createFinalInvoice({ userId, userRole, projectId } = {}) {
           balanceAmount: mapped.balanceAmount,
           issuedBy: mapped.issuedBy,
         },
+      });
+
+      await captureDocumentBrandingSnapshot(client, {
+        documentType: 'INVOICE',
+        documentId: String(mapped.invoiceId),
       });
 
       return mapped;

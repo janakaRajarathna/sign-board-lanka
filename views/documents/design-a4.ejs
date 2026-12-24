@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title><%= documentTitle %></title>
+  <%- include('partials/a4-styles', { isPdf: isPdf }) %>
+</head>
+<body>
+  <% if (!isPdf) { %>
+    <div class="toolbar">
+      <span><strong>A4 Preview:</strong> <%= documentTitle %></span>
+      <div>
+        <a class="secondary" href="/designs/<%= encodeURIComponent(design.designId) %>">Back to Design</a>
+        <a href="/documents/designs/<%= encodeURIComponent(design.designId) %>/pdf">Download PDF</a>
+      </div>
+    </div>
+  <% } %>
+
+  <main class="sheet">
+    <%- include('partials/a4-header', { branding: branding, docHeading: 'Design Sheet', docRef: design.projectCode + ' — v' + design.versionNumber, docStatus: design.statusLabel || design.approvalStatus }) %>
+
+    <div class="grid-2">
+      <div class="box">
+        <h3>Customer</h3>
+        <p><strong><%= customer.fullName || '—' %></strong><% if (customer.address) { %>&#10;<%= customer.address %><% } %><% if (customer.phone) { %>&#10;Tel: <%= customer.phone %><% } %><% if (customer.email) { %>&#10;<%= customer.email %><% } %></p>
+      </div>
+      <div class="box">
+        <h3>Project &amp; Design Metadata</h3>
+        <p><strong><%= design.projectName %></strong>
+Project Code: <%= design.projectCode %>
+Version: v<%= design.versionNumber %>
+Submitted By: <%= design.createdByName || '—' %> (<%= design.createdAt %>)</p>
+      </div>
+    </div>
+
+    <div class="preview-frame">
+      <% if (design.imageDataUrl) { %>
+        <img src="<%= design.imageDataUrl %>" alt="Design Artwork Preview">
+      <% } else { %>
+        <p style="padding:32px;color:#475569;">File attached: <strong><%= design.originalFilename || 'artwork file' %></strong> (<%= design.mimeType || 'binary' %>). Inline image preview is only embedded for PNG/JPEG artwork.</p>
+      <% } %>
+    </div>
+
+    <% if (design.designNotes) { %>
+      <div class="notes"><strong>Design Notes:</strong><br><%= design.designNotes %></div>
+    <% } %>
+
+    <% if (design.approvalStatus === 'APPROVED') { %>
+      <div class="box">
+        <h3>Internal Approval Record</h3>
+        <p>Approved by <strong><%= design.approvedByName || '—' %></strong> on <%= design.approvedAt || '—' %></p>
+      </div>
+    <% } else if (design.approvalStatus === 'REJECTED') { %>
+      <div class="box">
+        <h3>Revision Request Record</h3>
+        <p>Requested by <strong><%= design.rejectedByName || '—' %></strong> on <%= design.rejectedAt || '—' %>
+Reason: <%= design.revisionReason || '—' %></p>
+      </div>
+    <% } %>
+
+    <footer class="doc-footer">
+      <span>Generated: <%= generatedAt %></span>
+      <span><%= branding && branding.isSnapshot ? 'Historical branding snapshot preserved' : 'Sign Board Lanka ERP' %></span>
+    </footer>
+  </main>
+</body>
+</html>

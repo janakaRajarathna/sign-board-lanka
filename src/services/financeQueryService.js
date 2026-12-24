@@ -771,6 +771,7 @@ async function getInvoiceDetails({ userId, userRole, invoiceId } = {}) {
            pr.project_status,
            c.full_name AS customer_name,
            q.quotation_number,
+           q.currency_code AS quotation_currency_code,
            u.full_name AS issued_by_name,
            public.get_project_effective_advance_total(inv.project_id) AS effective_advance_paid,
            public.get_project_effective_paid_total(inv.project_id) AS effective_total_paid
@@ -814,8 +815,21 @@ async function getInvoiceDetails({ userId, userRole, invoiceId } = {}) {
 
   const payRes = await db.query(paymentsSql, [projectId]);
 
+  const normalizeIsoCurrency = (val) => {
+    if (typeof val !== 'string') return null;
+    const clean = val.trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(clean) ? clean : null;
+  };
+
+  // Authoritative invoice currency: prefer invoice's stored currency; for legacy invoices
+  // with NULL currency_code, inherit from the linked accepted quotation when available.
+  const storedInvoiceCurrency = normalizeIsoCurrency(row.currency_code);
+  const quotationCurrency = normalizeIsoCurrency(row.quotation_currency_code);
+  const resolvedInvoiceCurrency = storedInvoiceCurrency || quotationCurrency || null;
+
   const payments = (payRes.rows || []).map((p) => {
     const pId = normalizeBigIntId(p.payment_id, 'payment_id');
+    const storedPaymentCurrency = normalizeIsoCurrency(p.currency_code);
     return {
       paymentId: pId,
       paymentNumber: p.payment_number || null,
@@ -826,7 +840,8 @@ async function getInvoiceDetails({ userId, userRole, invoiceId } = {}) {
       paymentMethod: p.payment_method,
       paymentDate: p.payment_date || null,
       referenceNumber: p.reference_number || null,
-      currencyCode: p.currency_code || null,
+      currencyCode: storedPaymentCurrency || resolvedInvoiceCurrency || null,
+      storedCurrencyCode: storedPaymentCurrency,
       reversalStatus: p.reversal_status || null,
     };
   });
@@ -843,7 +858,8 @@ async function getInvoiceDetails({ userId, userRole, invoiceId } = {}) {
     invoiceNumber: row.invoice_number,
     invoiceDate: row.invoice_date || null,
     invoiceStatus: row.invoice_status || null,
-    currencyCode: row.currency_code || null,
+    currencyCode: resolvedInvoiceCurrency,
+    storedCurrencyCode: storedInvoiceCurrency,
     subtotal: formatOptionalMoney(row.subtotal, 'invoices.subtotal'),
     taxEnabled: typeof row.tax_enabled === 'boolean' ? row.tax_enabled : null,
     taxName: row.tax_name || null,

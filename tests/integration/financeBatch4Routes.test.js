@@ -437,6 +437,7 @@ describe('Finance Batch 4+5 Routes Integration', () => {
       if (sql.includes('FROM public.invoices')) return { rows: [] };
       if (sql.includes('get_project_effective_paid_total')) return { rows: [{ effective_paid_total: '35400.00' }] };
       if (sql.includes('next_finance_document_number')) return { rows: [{ document_number: 'SBL-INV-0001' }] };
+      if (sql.includes('capture_document_branding_snapshot')) return { rows: [{ snapshot_id: 1 }] };
       if (sql.includes('INSERT INTO public.invoices')) {
         return {
           rows: [{

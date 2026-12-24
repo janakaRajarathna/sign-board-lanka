@@ -1,0 +1,36 @@
+<%- include('../partials/head-theme', { title: 'Approval Link & QR Created' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: link.resourceType === 'DESIGN' ? 'designs' : 'quotations' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg max-w-3xl space-y-space-md">
+  <div>
+    <h1 class="font-headline-md text-headline-md text-on-surface">Public Approval Link &amp; QR Created</h1>
+    <p class="font-body-sm text-on-surface-variant mt-1">
+      Bound to <strong><%= link.resourceType %></strong> version <strong>v<%= link.versionNumber %></strong>.
+      Expires: <span class="font-code-tabular"><%= new Date(link.expiresAt).toLocaleString('en-GB') %></span>.
+    </p>
+  </div>
+
+  <div class="p-space-md bg-tertiary-container text-on-tertiary-container border border-outline-variant/40 font-body-sm">
+    <strong>Important:</strong> For security, only the SHA-256 hash of this token is stored. Copy the link or save the QR image now — it will not be shown again. If lost, generate a new link (which revokes this one).
+  </div>
+
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md flex flex-col sm:flex-row gap-space-lg items-center">
+    <div class="bg-white p-3 border border-outline-variant/30">
+      <img src="<%= link.qrDataUrl %>" alt="Approval QR Code" width="220" height="220">
+    </div>
+    <div class="space-y-space-sm flex-1 min-w-0">
+      <span class="block font-label-sm uppercase text-outline">One-Time Approval URL</span>
+      <input type="text" readonly value="<%= link.approvalUrl %>" class="w-full p-2 bg-surface-container border border-outline-variant/40 font-code-tabular text-body-sm text-on-surface">
+      <div class="flex gap-space-sm pt-2">
+        <a href="<%= link.qrDataUrl %>" download="approval-<%= link.resourceType.toLowerCase() %>-v<%= link.versionNumber %>.png" class="px-3 py-1.5 bg-primary-container text-on-primary font-label-sm uppercase">Download QR PNG</a>
+        <% if (link.resourceType === 'DESIGN' && link.designId) { %>
+          <a href="/designs/<%= encodeURIComponent(link.designId) %>" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Back to Design</a>
+        <% } else if (link.quotationId) { %>
+          <a href="/quotations/<%= encodeURIComponent(link.quotationId) %>" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Back to Quotation</a>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

@@ -1,8 +1,25 @@
 'use strict';
 
 const quotationService = require('../services/quotationService');
+const approvalLinkService = require('../services/approvalLinkService');
 const { parsePositiveInteger } = require('../validators/quotationValidator');
 const { generateToken } = require('../middleware/csrfProtection');
+
+async function loadQuotationApprovalDataSafe(user, quotationId) {
+  if (!user || (user.role !== 'OWNER' && user.role !== 'ACCOUNTS')) {
+    return { links: [], decisions: [] };
+  }
+  try {
+    return await approvalLinkService.listApprovalLinksForResource({
+      userId: user.userId,
+      role: user.role,
+      resourceType: 'QUOTATION',
+      resourceId: quotationId,
+    });
+  } catch (_err) {
+    return { links: [], decisions: [] };
+  }
+}
 
 const ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS']);
 const OWNER_ONLY_ROLES = new Set(['OWNER']);
@@ -88,10 +105,12 @@ async function renderDetailWithError(
       err.statusCode = 404;
       return next(err);
     }
+    const approvalData = await loadQuotationApprovalDataSafe(user, quotationId);
     return res.status(statusCode).render('quotations/detail', {
       user,
       csrfToken: generateToken(req),
       quotation,
+      approvalData,
       quotationError,
       fieldErrors: fieldErrors || {},
       formValues: formValues || {},
@@ -222,10 +241,12 @@ async function getQuotationDetails(req, res, next) {
     }
 
     const editingItemId = parsePositiveInteger(req.query?.editItem);
+    const approvalData = await loadQuotationApprovalDataSafe(user, quotationId);
     return res.render('quotations/detail', {
       user,
       csrfToken: generateToken(req),
       quotation,
+      approvalData,
       quotationError: null,
       fieldErrors: {},
       formValues: {},

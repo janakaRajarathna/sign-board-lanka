@@ -77,6 +77,12 @@ function normalizeFormValues(body = {}) {
     paymentTerms: typeof src.paymentTerms === 'string' ? src.paymentTerms : '',
     paymentMethods,
     reason: typeof src.reason === 'string' ? src.reason : '',
+    companyName: typeof src.companyName === 'string' ? src.companyName : '',
+    companyAddress: typeof src.companyAddress === 'string' ? src.companyAddress : '',
+    companyPhone: typeof src.companyPhone === 'string' ? src.companyPhone : '',
+    companyEmail: typeof src.companyEmail === 'string' ? src.companyEmail : '',
+    companyWebsite: typeof src.companyWebsite === 'string' ? src.companyWebsite : '',
+    companyTaxId: typeof src.companyTaxId === 'string' ? src.companyTaxId : '',
   };
 }
 
@@ -158,10 +164,36 @@ async function postSaveFinanceSettings(req, res, next) {
     const user = requireAuthorizedUser(req, res, EDIT_ALLOWED_ROLES);
     if (!user) return;
 
+    if (req.uploadError) {
+      if (wantsJson(req)) {
+        return res.status(400).json({
+          error: req.uploadError,
+          fieldErrors: { companyLogo: req.uploadError },
+        });
+      }
+      const { settings, history, historyError } = await loadSettingsAndHistory(user, 1);
+      const csrfToken = generateToken(req);
+      return res.status(400).render('finance/settings', {
+        user,
+        csrfToken,
+        settings,
+        history,
+        historyError,
+        allowedDateFormats: Array.from(ALLOWED_DATE_FORMATS),
+        allowedPaymentMethods: Array.from(ALLOWED_PAYMENT_METHODS),
+        isReadOnly: false,
+        financeError: req.uploadError,
+        fieldErrors: { companyLogo: req.uploadError },
+        formValues: normalizeFormValues(req.body),
+        flashMessage: null,
+      });
+    }
+
     const savedSettings = await financeFoundationService.upsertFinanceSettings({
       userId: user.userId,
       role: user.role,
       payload: req.body || {},
+      logoFile: req.file || null,
     });
 
     if (wantsJson(req)) {

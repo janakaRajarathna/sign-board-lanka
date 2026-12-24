@@ -231,7 +231,6 @@ async function getInvoiceDetails(req, res, next) {
     if (wantsJson(req)) {
       return res.json({ invoice });
     }
-
     return res.render('invoices/detail', {
       user,
       csrfToken: generateToken(req),

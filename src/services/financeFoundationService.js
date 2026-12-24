@@ -1,11 +1,21 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const db = require('../config/database');
 const {
   parsePositiveInteger,
   parsePositiveBigIntString,
   validateFinanceSettings,
 } = require('../validators/financeSettingsValidator');
+const {
+  validateLogoFile,
+  generateImmutableLogoFilename,
+} = require('../validators/brandingValidator');
+const {
+  BRANDING_STORAGE_DIR,
+  loadSafeLogoDataUrl,
+} = require('./brandingSnapshotService');
 
 const ALLOWED_FINANCE_ROLES = new Set(['OWNER', 'ACCOUNTS']);
 const OWNER_ONLY_ROLES = new Set(['OWNER']);
@@ -29,6 +39,16 @@ const DEFAULT_FINANCE_SETTINGS = Object.freeze({
   dateFormat: 'DD/MM/YYYY',
   paymentTerms: null,
   paymentMethods: ['CASH', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'],
+  companyName: null,
+  companyAddress: null,
+  companyPhone: null,
+  companyEmail: null,
+  companyWebsite: null,
+  companyTaxId: null,
+  companyLogoFilename: null,
+  companyLogoMimeType: null,
+  companyLogoSha256: null,
+  companyLogoDataUrl: null,
   updatedBy: null,
   updatedByName: null,
   updatedAt: null,
@@ -67,6 +87,13 @@ function assertAuthorizedActor(userId, role, allowedRoles = ALLOWED_FINANCE_ROLE
 function mapFinanceDbError(err, fallbackMessage) {
   if (err instanceof FinanceError) {
     return err;
+  }
+  if (err && err.name === 'BrandingSnapshotError') {
+    return new FinanceError(err.message, {
+      statusCode: err.statusCode || 500,
+      code: err.code || null,
+      cause: err,
+    });
   }
 
   const code = err && typeof err.code === 'string' ? err.code : '';
@@ -183,6 +210,20 @@ function mapFinanceSettingsRow(row) {
     dateFormat: row.date_format || 'DD/MM/YYYY',
     paymentTerms: row.payment_terms || null,
     paymentMethods: Array.isArray(row.payment_methods) ? [...row.payment_methods] : [],
+    companyName: row.company_name || null,
+    companyAddress: row.company_address || null,
+    companyPhone: row.company_phone || null,
+    companyEmail: row.company_email || null,
+    companyWebsite: row.company_website || null,
+    companyTaxId: row.company_tax_id || null,
+    companyLogoFilename: row.company_logo_filename || null,
+    companyLogoMimeType: row.company_logo_mime_type || null,
+    companyLogoSha256: row.company_logo_sha256 || null,
+    companyLogoDataUrl: loadSafeLogoDataUrl(
+      row.company_logo_filename,
+      row.company_logo_mime_type,
+      row.company_logo_sha256
+    ),
     updatedBy: row.updated_by != null ? Number(row.updated_by) : null,
     updatedByName: row.updated_by_name || null,
     updatedAt: row.updated_at || null,
@@ -301,18 +342,8 @@ async function getFinanceSettings({ userId, role } = {}) {
 
   try {
     const { rows } = await db.query(
-      `SELECT fs.settings_id,
-              fs.tax_enabled,
-              fs.tax_name,
-              fs.tax_rate,
-              fs.tax_effective_from,
-              fs.currency_code,
-              fs.date_format,
-              fs.payment_terms,
-              fs.payment_methods,
-              fs.updated_by,
-              u.full_name AS updated_by_name,
-              fs.updated_at
+      `SELECT fs.*,
+              u.full_name AS updated_by_name
          FROM public.finance_settings fs
          LEFT JOIN public.users u ON u.user_id = fs.updated_by
         WHERE fs.settings_id = 1`
@@ -390,6 +421,13 @@ function buildAuditSnapshot(settings) {
     dateFormat: settings.dateFormat,
     paymentTerms: settings.paymentTerms,
     paymentMethods: settings.paymentMethods,
+    companyName: settings.companyName || null,
+    companyAddress: settings.companyAddress || null,
+    companyPhone: settings.companyPhone || null,
+    companyEmail: settings.companyEmail || null,
+    companyWebsite: settings.companyWebsite || null,
+    companyTaxId: settings.companyTaxId || null,
+    companyLogoFilename: settings.companyLogoFilename || null,
   };
 }
 
@@ -398,110 +436,214 @@ function buildAuditSnapshot(settings) {
  * Restricted to OWNER. Database trigger guard_finance_settings_write() enforces
  * OWNER-only writes and finance_settings_history_record records setting history automatically.
  */
-async function upsertFinanceSettings({ userId, role, payload } = {}) {
+async function upsertFinanceSettings({ userId, role, payload, logoFile = null } = {}) {
   const actorId = assertAuthorizedActor(userId, role, OWNER_ONLY_ROLES);
 
   const validation = validateFinanceSettings(payload);
-  if (!validation.valid) {
+  const fieldErrors = { ...validation.fieldErrors };
+
+  let validatedLogo = null;
+  if (logoFile) {
+    const logoCheck = validateLogoFile(logoFile);
+    if (!logoCheck.valid) {
+      fieldErrors.companyLogo = logoCheck.error;
+    } else {
+      validatedLogo = logoCheck;
+    }
+  }
+
+  if (!validation.valid || Object.keys(fieldErrors).length > 0) {
     throw new FinanceError('Please fix the validation errors in Finance Settings.', {
       statusCode: 400,
-      fieldErrors: validation.fieldErrors,
+      fieldErrors,
     });
   }
 
   const clean = validation.value;
+  let newLogoDiskPath = null;
+  let newLogoFilename = null;
 
-  return withFinanceActorTransaction(
-    actorId,
-    async (client) => {
-      // Serialize concurrent initial/singleton saves even when finance_settings is empty.
-      await client.query('SELECT pg_advisory_xact_lock($1, $2)', [
-        FINANCE_SETTINGS_LOCK_NS,
-        FINANCE_SETTINGS_LOCK_KEY,
-      ]);
+  if (validatedLogo) {
+    newLogoFilename = generateImmutableLogoFilename(validatedLogo.ext);
+    newLogoDiskPath = path.resolve(BRANDING_STORAGE_DIR, newLogoFilename);
+    await fs.promises.mkdir(BRANDING_STORAGE_DIR, { recursive: true });
+    await fs.promises.writeFile(newLogoDiskPath, logoFile.buffer, { flag: 'wx' });
+  }
 
-      const existingResult = await client.query(
-        `SELECT settings_id,
-                tax_enabled,
-                tax_name,
-                tax_rate,
-                tax_effective_from,
-                currency_code,
-                date_format,
-                payment_terms,
-                payment_methods,
-                updated_by,
-                updated_at
-           FROM public.finance_settings
-          WHERE settings_id = 1
-          FOR UPDATE`
-      );
+  try {
+    return await withFinanceActorTransaction(
+      actorId,
+      async (client) => {
+        // Serialize concurrent initial/singleton saves even when finance_settings is empty.
+        await client.query('SELECT pg_advisory_xact_lock($1, $2)', [
+          FINANCE_SETTINGS_LOCK_NS,
+          FINANCE_SETTINGS_LOCK_KEY,
+        ]);
 
-      const previousSettings = existingResult.rows[0] ? mapFinanceSettingsRow(existingResult.rows[0]) : null;
-      const actionType = previousSettings ? 'UPDATE' : 'CREATE';
+        const existingResult = await client.query(
+          `SELECT *
+             FROM public.finance_settings
+            WHERE settings_id = 1
+            FOR UPDATE`
+        );
 
-      const upsertResult = await client.query(
-        `INSERT INTO public.finance_settings (
-           settings_id,
-           tax_enabled,
-           tax_name,
-           tax_rate,
-           tax_effective_from,
-           currency_code,
-           date_format,
-           payment_terms,
-           payment_methods,
-           updated_by
-         ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8::text[], $9)
-         ON CONFLICT (settings_id) DO UPDATE
-           SET tax_enabled = EXCLUDED.tax_enabled,
-               tax_name = EXCLUDED.tax_name,
-               tax_rate = EXCLUDED.tax_rate,
-               tax_effective_from = EXCLUDED.tax_effective_from,
-               currency_code = EXCLUDED.currency_code,
-               date_format = EXCLUDED.date_format,
-               payment_terms = EXCLUDED.payment_terms,
-               payment_methods = EXCLUDED.payment_methods,
-               updated_by = EXCLUDED.updated_by
-         RETURNING settings_id,
-                   tax_enabled,
-                   tax_name,
-                   tax_rate,
-                   tax_effective_from,
-                   currency_code,
-                   date_format,
-                   payment_terms,
-                   payment_methods,
-                   updated_by,
-                   updated_at`,
-        [
-          clean.taxEnabled,
-          clean.taxName,
-          clean.taxRate,
-          clean.taxEffectiveFrom,
-          clean.currencyCode,
-          clean.dateFormat,
-          clean.paymentTerms,
-          clean.paymentMethods,
-          actorId,
-        ]
-      );
+        const previousSettings = existingResult.rows[0] ? mapFinanceSettingsRow(existingResult.rows[0]) : null;
+        const actionType = previousSettings ? 'UPDATE' : 'CREATE';
 
-      const savedSettings = mapFinanceSettingsRow(upsertResult.rows[0]);
+        const logoFilenameToSave = newLogoFilename || (previousSettings ? previousSettings.companyLogoFilename : null);
+        const logoMimeToSave = validatedLogo ? validatedLogo.mimeType : (previousSettings ? previousSettings.companyLogoMimeType : null);
+        const logoShaToSave = validatedLogo ? validatedLogo.sha256 : (previousSettings ? previousSettings.companyLogoSha256 : null);
 
-      await recordFinanceAudit(client, {
-        entityType: 'FINANCE_SETTINGS',
-        entityId: '1',
-        actionType,
-        oldValues: buildAuditSnapshot(previousSettings),
-        newValues: buildAuditSnapshot(savedSettings),
-        reason: clean.reason,
-      });
+        const hasBrandingInput = Boolean(
+          clean.companyName ||
+          clean.companyAddress ||
+          clean.companyPhone ||
+          clean.companyEmail ||
+          clean.companyWebsite ||
+          clean.companyTaxId ||
+          logoFilenameToSave
+        );
 
-      return savedSettings;
-    },
-    'Unable to save Finance Settings.'
-  );
+        let upsertResult;
+        try {
+          upsertResult = await client.query(
+            `INSERT INTO public.finance_settings (
+               settings_id,
+               tax_enabled,
+               tax_name,
+               tax_rate,
+               tax_effective_from,
+               currency_code,
+               date_format,
+               payment_terms,
+               payment_methods,
+               company_name,
+               company_address,
+               company_phone,
+               company_email,
+               company_website,
+               company_tax_id,
+               company_logo_filename,
+               company_logo_mime_type,
+               company_logo_sha256,
+               updated_by
+             ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+             ON CONFLICT (settings_id) DO UPDATE
+               SET tax_enabled = EXCLUDED.tax_enabled,
+                   tax_name = EXCLUDED.tax_name,
+                   tax_rate = EXCLUDED.tax_rate,
+                   tax_effective_from = EXCLUDED.tax_effective_from,
+                   currency_code = EXCLUDED.currency_code,
+                   date_format = EXCLUDED.date_format,
+                   payment_terms = EXCLUDED.payment_terms,
+                   payment_methods = EXCLUDED.payment_methods,
+                   company_name = EXCLUDED.company_name,
+                   company_address = EXCLUDED.company_address,
+                   company_phone = EXCLUDED.company_phone,
+                   company_email = EXCLUDED.company_email,
+                   company_website = EXCLUDED.company_website,
+                   company_tax_id = EXCLUDED.company_tax_id,
+                   company_logo_filename = EXCLUDED.company_logo_filename,
+                   company_logo_mime_type = EXCLUDED.company_logo_mime_type,
+                   company_logo_sha256 = EXCLUDED.company_logo_sha256,
+                   updated_by = EXCLUDED.updated_by
+             RETURNING *`,
+            [
+              clean.taxEnabled,
+              clean.taxName,
+              clean.taxRate,
+              clean.taxEffectiveFrom,
+              clean.currencyCode,
+              clean.dateFormat,
+              clean.paymentTerms,
+              clean.paymentMethods,
+              clean.companyName,
+              clean.companyAddress,
+              clean.companyPhone,
+              clean.companyEmail,
+              clean.companyWebsite,
+              clean.companyTaxId,
+              logoFilenameToSave,
+              logoMimeToSave,
+              logoShaToSave,
+              actorId,
+            ]
+          );
+        } catch (err) {
+          // Graceful fallback if Migration 011 has not been applied yet and no branding fields are being saved
+          if (err && err.code === '42703' && !hasBrandingInput) {
+            upsertResult = await client.query(
+              `INSERT INTO public.finance_settings (
+                 settings_id,
+                 tax_enabled,
+                 tax_name,
+                 tax_rate,
+                 tax_effective_from,
+                 currency_code,
+                 date_format,
+                 payment_terms,
+                 payment_methods,
+                 updated_by
+               ) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8::text[], $9)
+               ON CONFLICT (settings_id) DO UPDATE
+                 SET tax_enabled = EXCLUDED.tax_enabled,
+                     tax_name = EXCLUDED.tax_name,
+                     tax_rate = EXCLUDED.tax_rate,
+                     tax_effective_from = EXCLUDED.tax_effective_from,
+                     currency_code = EXCLUDED.currency_code,
+                     date_format = EXCLUDED.date_format,
+                     payment_terms = EXCLUDED.payment_terms,
+                     payment_methods = EXCLUDED.payment_methods,
+                     updated_by = EXCLUDED.updated_by
+               RETURNING settings_id,
+                         tax_enabled,
+                         tax_name,
+                         tax_rate,
+                         tax_effective_from,
+                         currency_code,
+                         date_format,
+                         payment_terms,
+                         payment_methods,
+                         updated_by,
+                         updated_at`,
+              [
+                clean.taxEnabled,
+                clean.taxName,
+                clean.taxRate,
+                clean.taxEffectiveFrom,
+                clean.currencyCode,
+                clean.dateFormat,
+                clean.paymentTerms,
+                clean.paymentMethods,
+                actorId,
+              ]
+            );
+          } else {
+            throw err;
+          }
+        }
+
+        const savedSettings = mapFinanceSettingsRow(upsertResult.rows[0]);
+
+        await recordFinanceAudit(client, {
+          entityType: 'FINANCE_SETTINGS',
+          entityId: '1',
+          actionType,
+          oldValues: buildAuditSnapshot(previousSettings),
+          newValues: buildAuditSnapshot(savedSettings),
+          reason: clean.reason,
+        });
+
+        return savedSettings;
+      },
+      'Unable to save Finance Settings.'
+    );
+  } catch (err) {
+    if (newLogoDiskPath) {
+      await fs.promises.unlink(newLogoDiskPath).catch(() => {});
+    }
+    throw err;
+  }
 }
 
 module.exports = {

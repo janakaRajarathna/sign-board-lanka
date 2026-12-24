@@ -239,6 +239,9 @@ describe('Design Management Routes Integration', () => {
           rows: [{ design_id: 77, project_id: 5, version_number: 1, approval_status: 'PENDING', created_at: new Date() }],
         };
       }
+      if (sql.includes('capture_document_branding_snapshot')) {
+        return { rows: [{ snapshot_id: 1 }] };
+      }
       return { rows: [] };
     };
 

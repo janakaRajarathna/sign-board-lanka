@@ -235,4 +235,26 @@ describe('quotationService', () => {
     );
     assert.ok(executed.some((q) => q.sql === 'ROLLBACK'));
   });
+
+  it('sendQuotation rolls back transaction when branding snapshot capture fails', async () => {
+    mockClientQuery = async (sql, params) => {
+      executed.push({ target: 'client', sql, params });
+      if (sql.includes('FROM public.quotations WHERE quotation_id = $1 FOR UPDATE')) {
+        return { rows: [{ quotation_id: 10, project_id: 2, version_number: 1, quotation_status: 'APPROVED' }] };
+      }
+      if (sql.includes('capture_document_branding_snapshot')) {
+        const err = new Error('Finance Settings have not been initialized');
+        err.code = '23514';
+        throw err;
+      }
+      return { rows: [] };
+    };
+
+    await assert.rejects(
+      () => quotationService.sendQuotation({ userId: 1, role: 'OWNER', quotationId: 10 }),
+      (err) => err.name === 'QuotationError' && err.statusCode === 409
+    );
+    assert.ok(executed.some((q) => q.sql === 'ROLLBACK'));
+    assert.ok(!executed.some((q) => q.sql === 'COMMIT'));
+  });
 });

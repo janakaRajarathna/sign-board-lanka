@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Quotation Approval — Sign Board Lanka</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 24px 16px; line-height: 1.5; }
+    .container { max-width: 820px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; }
+    .header { background: #0f172a; color: #ffffff; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .header .sub { font-size: 13px; color: #cbd5e1; }
+    .badge { background: #334155; color: #f8fafc; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .body { padding: 24px; }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 14px; margin-bottom: 20px; font-size: 13px; }
+    .meta label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 10px 8px; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals { max-width: 320px; margin-left: auto; margin-bottom: 20px; font-size: 14px; }
+    .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+    .totals .grand { font-weight: 700; font-size: 16px; border-top: 2px solid #0f172a; padding-top: 8px; margin-top: 4px; }
+    .notes { background: #f8fafc; border-left: 3px solid #0f172a; padding: 12px 14px; font-size: 13px; margin-bottom: 20px; white-space: pre-wrap; }
+    .error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 4px; font-size: 13px; margin-bottom: 16px; }
+    .form-box { border-top: 1px solid #e2e8f0; padding-top: 20px; }
+    .form-box h2 { font-size: 16px; margin-bottom: 10px; }
+    .choices { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .choice { flex: 1; min-width: 160px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 10px 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 600; }
+    textarea { width: 100%; min-height: 96px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-family: inherit; font-size: 14px; margin-bottom: 12px; }
+    button { background: #0f172a; color: #ffffff; border: none; border-radius: 4px; padding: 12px 20px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .notice { margin-top: 12px; font-size: 12px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <div class="sub">Sign Board Lanka — Customer Quotation Review</div>
+        <h1><%= approval.quotation.quotationNumber %></h1>
+      </div>
+      <span class="badge">Version <%= approval.versionNumber %></span>
+    </header>
+
+    <section class="body">
+      <div class="meta">
+        <div><label>Project</label><span><%= approval.projectCode %> — <%= approval.projectName %></span></div>
+        <div><label>Customer</label><span><%= approval.customerName %></span></div>
+        <div><label>Quotation Date</label><span><%= formatDate(approval.quotation.quotationDate) %></span></div>
+        <div><label>Valid Until</label><span><%= formatDate(approval.quotation.validUntil) %></span></div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th class="num">Qty</th>
+            <th class="num">Unit Price</th>
+            <th class="num">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% approval.quotation.items.forEach(function(item) { %>
+            <tr>
+              <td>
+                <strong><%= item.itemName %></strong>
+                <% if (item.description) { %><div style="color:#475569;font-size:12px;"><%= item.description %></div><% } %>
+              </td>
+              <td class="num"><%= item.quantity %></td>
+              <td class="num"><%= item.unitPriceFormatted %></td>
+              <td class="num"><%= item.totalPriceFormatted %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+
+      <div class="totals">
+        <div><span>Subtotal</span><span><%= approval.quotation.subtotalFormatted %></span></div>
+        <% if (approval.quotation.taxEnabled) { %>
+          <div><span><%= approval.quotation.taxName || 'Tax' %><% if (approval.quotation.taxRateFormatted) { %> (<%= approval.quotation.taxRateFormatted %>%)<% } %></span><span><%= approval.quotation.taxAmountFormatted %></span></div>
+        <% } %>
+        <div class="grand"><span>Total</span><span><%= approval.quotation.totalAmountFormatted %></span></div>
+      </div>
+
+      <% if (approval.quotation.quotationNotes) { %>
+        <div class="notes"><strong>Notes:</strong><br><%= approval.quotation.quotationNotes %></div>
+      <% } %>
+
+      <% if (formError) { %>
+        <div class="error"><%= formError %></div>
+      <% } %>
+
+      <form class="form-box" method="POST" action="/approve/<%= encodeURIComponent(token) %>/decision">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <h2>Submit Your Decision</h2>
+        <div class="choices">
+          <label class="choice">
+            <input type="radio" name="decision" value="ACCEPT" <%= selectedDecision === 'ACCEPT' ? 'checked' : '' %> required>
+            Accept Quotation
+          </label>
+          <label class="choice">
+            <input type="radio" name="decision" value="REQUEST_REVISION" <%= selectedDecision === 'REQUEST_REVISION' ? 'checked' : '' %>>
+            Request Revision
+          </label>
+          <label class="choice">
+            <input type="radio" name="decision" value="REJECT" <%= selectedDecision === 'REJECT' ? 'checked' : '' %>>
+            Reject Quotation
+          </label>
+        </div>
+
+        <label for="comment" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Comments (required for Reject or Request Revision)</label>
+        <textarea id="comment" name="comment" maxlength="2000" placeholder="Enter your feedback or acceptance remarks..."><%= comment %></textarea>
+
+        <button type="submit">Submit Decision</button>
+        <p class="notice">Your response will be recorded immutably and confirmed by our accounts team. This link expires on <%= formatDate(approval.expiresAt) %> and can only be used once.</p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

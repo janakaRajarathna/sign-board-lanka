@@ -2,13 +2,22 @@
   var inv = invoice || {};
   var payments = Array.isArray(inv.payments) ? inv.payments : [];
   var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
-  var currency = inv.currencyCode || 'LKR';
+  var currency = inv.currencyCode || null;
 
   function formatMoney(curr, val) {
-    return (curr || 'LKR') + ' ' + (Number(val) || 0).toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+    if (val === null || val === undefined || val === '') return '—';
+    var raw = String(val).trim();
+    var m = /^(-)?(\d+)(?:\.(\d{1,2}))?$/.exec(raw);
+    if (!m) return '—';
+    var sign = m[1] ? '-' : '';
+    var whole = (m[2].replace(/^0+(?=\d)/, '') || '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    var frac = (m[3] || '').padEnd(2, '0');
+    var numStr = sign + whole + '.' + frac;
+    var cleanCurr = typeof curr === 'string' ? curr.trim().toUpperCase() : '';
+    if (/^[A-Z]{3}$/.test(cleanCurr)) {
+      return cleanCurr + ' ' + numStr;
+    }
+    return numStr + ' (Unspecified currency)';
   }
 
   function formatDate(val) {
@@ -48,8 +57,10 @@
         <%= inv.projectCode %> — <%= inv.projectName %> (<%= inv.customerName %>)
       </p>
     </div>
-    <div class="flex items-center gap-space-sm">
-      <span class="px-3 py-1 bg-secondary-container text-on-secondary-container font-label-sm uppercase"><%= inv.invoiceStatus %> (READ-ONLY)</span>
+    <div class="flex items-center gap-space-sm flex-wrap">
+      <span class="px-3 py-1 bg-secondary-container text-on-secondary-container font-label-sm uppercase"><%= inv.invoiceStatus || 'LEGACY' %> (READ-ONLY)</span>
+      <a href="/documents/invoices/<%= encodeURIComponent(inv.invoiceId) %>/preview" class="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm uppercase">Preview A4</a>
+      <a href="/documents/invoices/<%= encodeURIComponent(inv.invoiceId) %>/pdf" class="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-sm uppercase">Download PDF</a>
       <% if (Number(inv.balanceAmount) > 0 && inv.projectStatus === 'ACTIVE') { %>
         <a href="/payments?projectId=<%= encodeURIComponent(inv.projectId) %>&paymentType=FINAL" class="px-3 py-1.5 bg-primary-container hover:bg-secondary-container text-on-primary font-label-sm uppercase">
           Record Final Payment
@@ -89,7 +100,7 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-space-md pt-space-md border-t border-outline-variant/30 text-body-sm">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-space-md pt-space-md border-t border-outline-variant/30 text-body-sm">
       <div>
         <span class="block font-label-sm uppercase text-outline">Subtotal</span>
         <span class="font-code-tabular font-semibold text-on-surface"><%= formatMoney(currency, inv.subtotal) %></span>
@@ -109,6 +120,10 @@
       <div>
         <span class="block font-label-sm uppercase text-outline">Effective Advance Paid</span>
         <span class="font-code-tabular font-semibold text-secondary"><%= formatMoney(currency, inv.advancePaid) %></span>
+      </div>
+      <div>
+        <span class="block font-label-sm uppercase text-outline">Effective Total Paid</span>
+        <span class="font-code-tabular font-semibold text-secondary"><%= formatMoney(currency, inv.effectiveTotalPaid) %></span>
       </div>
       <div>
         <span class="block font-label-sm uppercase text-outline">Outstanding Balance</span>
@@ -139,17 +154,19 @@
             <% payments.forEach(function(pay) { %>
               <tr>
                 <td class="p-space-sm font-code-tabular text-primary">
-                  <a href="/payments/<%= pay.paymentId %>" class="hover:underline"><%= pay.paymentNumber %></a>
+                  <a href="/payments/<%= pay.paymentId %>" class="hover:underline"><%= pay.paymentNumber || pay.legacyReference || ('Legacy Payment (ID ' + pay.paymentId + ')') %></a>
                 </td>
                 <td class="p-space-sm"><%= pay.paymentType %></td>
                 <td class="p-space-sm"><%= pay.paymentMethod %></td>
                 <td class="p-space-sm font-code-tabular text-outline"><%= formatDateTime(pay.paymentDate) %></td>
-                <td class="p-space-sm text-right font-code-tabular font-semibold"><%= formatMoney(pay.currencyCode, pay.amount) %></td>
+                <td class="p-space-sm text-right font-code-tabular font-semibold"><%= formatMoney(pay.currencyCode || currency, pay.amount) %></td>
                 <td class="p-space-sm">
                   <% if (pay.reversalStatus === 'APPROVED') { %>
                     <span class="px-1.5 py-0.5 bg-error-container text-on-error-container font-label-sm uppercase">REVERSED</span>
                   <% } else if (pay.reversalStatus === 'PENDING') { %>
                     <span class="px-1.5 py-0.5 bg-tertiary-container text-on-tertiary-container font-label-sm uppercase">REVERSAL PENDING</span>
+                  <% } else if (pay.reversalStatus === 'REJECTED') { %>
+                    <span class="px-1.5 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm uppercase">EFFECTIVE (REVERSAL REJECTED)</span>
                   <% } else { %>
                     <span class="px-1.5 py-0.5 bg-secondary-container text-on-secondary-container font-label-sm uppercase">EFFECTIVE</span>
                   <% } %>

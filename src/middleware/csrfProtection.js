@@ -72,7 +72,7 @@ function generateToken(req, forceNew) {
   return token;
 }
 
-const MULTIPART_DEFER_PATTERN = /^(?:\/designs|\/projects\/\d+\/site-visits(?:\/\d+\/(?:edit|photos))?)$/;
+const MULTIPART_DEFER_PATTERN = /^(?:\/designs|\/finance\/settings|\/projects\/\d+\/site-visits(?:\/\d+\/(?:edit|photos))?)$/;
 
 function shouldDeferMultipartCsrf(req) {
   if (!req || typeof req.is !== 'function' || !req.is('multipart/form-data')) {

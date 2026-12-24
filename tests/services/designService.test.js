@@ -105,6 +105,9 @@ describe('designService', () => {
           rows: [{ design_id: '15', project_id: '5', version_number: 2, approval_status: 'PENDING', created_at: new Date() }],
         };
       }
+      if (sql.includes('capture_document_branding_snapshot')) {
+        return { rows: [{ snapshot_id: '91' }] };
+      }
       return { rows: [] };
     };
 
@@ -131,6 +134,56 @@ describe('designService', () => {
     assert.match(executedQueries[1].sql, /set_config\('app\.current_user_id', \$1, true\)/);
     assert.deepStrictEqual(executedQueries[1].params, ['2']);
     assert.strictEqual(executedQueries[executedQueries.length - 1].sql, 'COMMIT');
+  });
+
+  it('submitDesign rolls back transaction and unlinks stored file when branding snapshot capture fails', async () => {
+    let storedPath = null;
+    mockClientQueryFn = async (sql, params) => {
+      executedQueries.push({ sql, params });
+      if (sql.includes('FROM public.projects')) {
+        return { rows: [{ project_id: 5, project_status: 'ACTIVE', stage_order: 3, stage_name: 'DESIGN' }] };
+      }
+      if (sql.includes('FROM public.project_assignments')) {
+        return { rows: [{ ok: 1 }] };
+      }
+      if (sql.includes('FROM public.design_versions') && sql.includes("IN ('PENDING', 'APPROVED')")) {
+        return { rows: [] };
+      }
+      if (sql.includes('MAX(version_number)')) {
+        return { rows: [{ next_version: 2 }] };
+      }
+      if (sql.includes('INSERT INTO public.design_versions')) {
+        storedPath = designService.resolveSafeStoragePath(params[4]);
+        createdFiles.push(storedPath);
+        return {
+          rows: [{ design_id: '16', project_id: '5', version_number: 2, approval_status: 'PENDING', created_at: new Date() }],
+        };
+      }
+      if (sql.includes('capture_document_branding_snapshot')) {
+        const err = new Error('Finance Settings have not been initialized');
+        err.code = '23514';
+        throw err;
+      }
+      return { rows: [] };
+    };
+
+    const pngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+    await assert.rejects(
+      () =>
+        designService.submitDesign({
+          userId: 2,
+          role: 'PROJECT_MANAGER',
+          projectId: 5,
+          designNotes: 'Should rollback',
+          file: { originalname: 'test.png', mimetype: 'image/png', buffer: pngBuffer },
+        }),
+      (err) => err.name === 'DesignError' && err.statusCode === 409
+    );
+
+    assert.ok(executedQueries.some((q) => q.sql === 'ROLLBACK'));
+    assert.ok(!executedQueries.some((q) => q.sql === 'COMMIT'));
+    assert.strictEqual(fs.existsSync(storedPath), false);
+    assert.strictEqual(mockClientReleased, true);
   });
 
   it('submitDesign rejects spoofed magic bytes with 400', async () => {

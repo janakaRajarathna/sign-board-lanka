@@ -2,6 +2,7 @@
 
 const db = require('../config/database');
 const financeFoundationService = require('./financeFoundationService');
+const { captureDocumentBrandingSnapshot } = require('./brandingSnapshotService');
 const {
   parsePositiveInteger,
   todayColomboIso,
@@ -1175,6 +1176,11 @@ async function sendQuotation({ userId, role, quotationId } = {}) {
       actionType: 'SEND',
       oldValues: { quotationStatus: 'APPROVED' },
       newValues: { quotationStatus: 'SENT' },
+    });
+
+    await captureDocumentBrandingSnapshot(client, {
+      documentType: 'QUOTATION',
+      documentId: String(parsedId),
     });
 
     return { quotationId: parsedId, quotationStatus: 'SENT' };

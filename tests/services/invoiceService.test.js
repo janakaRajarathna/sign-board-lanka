@@ -133,6 +133,9 @@ describe('invoiceService', () => {
         }
         return { rows: [{ audit_id: 601 }] };
       }
+      if (sql.includes('capture_document_branding_snapshot')) {
+        return { rows: [{ snapshot_id: '701' }] };
+      }
       return { rows: [] };
     };
   }
@@ -412,6 +415,27 @@ describe('invoiceService', () => {
       (err) => err instanceof FinanceError && err.statusCode === 500
     );
     assert.ok(executed.some((q) => q.sql === 'ROLLBACK'));
+    assert.strictEqual(mockClientReleased, true);
+  });
+
+  it('rolls back invoice creation when branding snapshot capture fails', async () => {
+    setupMock();
+    const baseMock = mockClientQuery;
+    mockClientQuery = async (sql, params) => {
+      if (sql.includes('capture_document_branding_snapshot')) {
+        const err = new Error('Finance Settings have not been initialized');
+        err.code = '23514';
+        throw err;
+      }
+      return baseMock(sql, params);
+    };
+
+    await assert.rejects(
+      () => invoiceService.createFinalInvoice({ userId: 1, userRole: 'OWNER', projectId: 11 }),
+      (err) => err instanceof FinanceError && err.statusCode === 409
+    );
+    assert.ok(executed.some((q) => q.sql === 'ROLLBACK'));
+    assert.ok(!executed.some((q) => q.sql === 'COMMIT'));
     assert.strictEqual(mockClientReleased, true);
   });
 });

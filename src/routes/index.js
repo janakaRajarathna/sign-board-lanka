@@ -14,12 +14,21 @@ const paymentController = require('../controllers/paymentController');
 const invoiceController = require('../controllers/invoiceController');
 const financialReportsController = require('../controllers/financialReportsController');
 const productionApprovalController = require('../controllers/productionApprovalController');
+const approvalLinkController = require('../controllers/approvalLinkController');
+const publicApprovalController = require('../controllers/publicApprovalController');
+const documentPreviewController = require('../controllers/documentPreviewController');
 const requireAuth = require('../middleware/requireAuth');
 const requireRole = require('../middleware/requireRole');
 const requireProjectAccess = require('../middleware/requireProjectAccess');
 const { routeCsrfProtection } = require('../middleware/csrfProtection');
+const {
+  publicApprovalSecurityHeaders,
+  publicDesignFileSecurityHeaders,
+  documentPreviewSecurityHeaders,
+} = require('../middleware/securityHeaders');
 const { handleSiteVisitPhotoUpload } = require('../middleware/siteVisitUpload');
 const { handleDesignUpload } = require('../middleware/designUpload');
+const { handleBrandingLogoUpload } = require('../middleware/brandingLogoUpload');
 
 const router = express.Router();
 
@@ -28,6 +37,103 @@ router.get('/health/db', healthController.getDatabaseHealth);
 
 router.get('/login', authController.getLogin);
 router.post('/login', authController.postLogin);
+
+// Phase 3: Public QR Approval Portal (rate-limited BEFORE session/CSRF in src/app.js)
+router.get(
+  '/approve/:token',
+  publicApprovalSecurityHeaders,
+  publicApprovalController.getPublicApprovalPage
+);
+
+router.get(
+  '/approve/:token/design-file',
+  publicDesignFileSecurityHeaders,
+  publicApprovalController.getPublicDesignFile
+);
+
+router.post(
+  '/approve/:token/decision',
+  publicApprovalSecurityHeaders,
+  publicApprovalController.postPublicDecision
+);
+
+// Phase 3: Internal Approval Link & QR Administration (service enforces DESIGN=OWNER only, QUOTATION=OWNER|ACCOUNTS)
+router.post(
+  '/approval-links',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  approvalLinkController.postCreateApprovalLink
+);
+
+router.post(
+  '/approval-links/:linkId/revoke',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  approvalLinkController.postRevokeApprovalLink
+);
+
+router.post(
+  '/approval-links/decisions/:decisionId/acknowledge',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  approvalLinkController.postAcknowledgeDecision
+);
+
+router.get(
+  '/approval-links/:resourceType/:resourceId',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  approvalLinkController.getResourceApprovalLinks
+);
+
+// Phase 4: Document Previews & PDF Downloads (same template, view-model, and RBAC for preview & PDF)
+router.get(
+  '/documents/designs/:designId/preview',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  documentPreviewSecurityHeaders,
+  documentPreviewController.getDesignPreview
+);
+
+router.get(
+  '/documents/designs/:designId/pdf',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  documentPreviewSecurityHeaders,
+  documentPreviewController.getDesignPdf
+);
+
+router.get(
+  '/documents/quotations/:quotationId/preview',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  documentPreviewSecurityHeaders,
+  documentPreviewController.getQuotationPreview
+);
+
+router.get(
+  '/documents/quotations/:quotationId/pdf',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  documentPreviewSecurityHeaders,
+  documentPreviewController.getQuotationPdf
+);
+
+router.get(
+  '/documents/invoices/:invoiceId/preview',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  documentPreviewSecurityHeaders,
+  documentPreviewController.getInvoicePreview
+);
+
+router.get(
+  '/documents/invoices/:invoiceId/pdf',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  documentPreviewSecurityHeaders,
+  documentPreviewController.getInvoicePdf
+);
 
 router.get('/dashboard', requireAuth, dashboardController.getDashboard);
 router.post('/logout', requireAuth, authController.postLogout);
@@ -184,6 +290,8 @@ router.post(
   '/finance/settings',
   requireAuth,
   requireRole('OWNER'),
+  handleBrandingLogoUpload,
+  routeCsrfProtection,
   financeSettingsController.postSaveFinanceSettings
 );
 

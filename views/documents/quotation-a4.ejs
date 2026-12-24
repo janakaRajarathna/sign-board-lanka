@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title><%= documentTitle %></title>
+  <%- include('partials/a4-styles', { isPdf: isPdf }) %>
+</head>
+<body>
+  <% if (!isPdf) { %>
+    <div class="toolbar">
+      <span><strong>A4 Preview:</strong> <%= documentTitle %></span>
+      <div>
+        <a class="secondary" href="javascript:history.back()">Back</a>
+        <a href="<%= typeof pdfUrl !== 'undefined' && pdfUrl ? pdfUrl : ('/documents/quotations/' + encodeURIComponent(quotation.quotationId || '') + '/pdf') %>">Download PDF</a>
+      </div>
+    </div>
+  <% } %>
+
+  <main class="sheet">
+    <%- include('partials/a4-header', { branding: branding, docHeading: 'Quotation', docRef: quotation.quotationNumber, docStatus: quotation.status }) %>
+
+    <div class="grid-2">
+      <div class="box">
+        <h3>Prepared For</h3>
+        <p><strong><%= customer.fullName || '—' %></strong><% if (customer.address) { %>&#10;<%= customer.address %><% } %><% if (customer.phone) { %>&#10;Tel: <%= customer.phone %><% } %><% if (customer.email) { %>&#10;<%= customer.email %><% } %></p>
+      </div>
+      <div class="box">
+        <h3>Quotation Details</h3>
+        <p>Project: <%= quotation.projectCode %> — <%= quotation.projectName %>
+Version: v<%= quotation.versionNumber %>
+Quotation Date: <%= quotation.quotationDate %>
+Valid Until: <%= quotation.validUntil %>
+Currency: <%= quotation.currencyCode || 'Unspecified' %></p>
+      </div>
+    </div>
+
+    <table class="doc-table">
+      <thead>
+        <tr>
+          <th style="width:45%;">Item &amp; Description</th>
+          <th class="num" style="width:12%;">Qty</th>
+          <th class="num" style="width:21%;">Unit Price</th>
+          <th class="num" style="width:22%;">Line Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% if (quotation.items.length === 0) { %>
+          <tr><td colspan="4" style="text-align:center;color:#64748b;">No line items recorded.</td></tr>
+        <% } else { %>
+          <% quotation.items.forEach(function(item) { %>
+            <tr>
+              <td>
+                <strong><%= item.itemName %></strong>
+                <% if (item.description) { %><div style="color:#475569;font-size:9.5px;margin-top:2px;"><%= item.description %></div><% } %>
+              </td>
+              <td class="num"><%= item.quantity %></td>
+              <td class="num"><%= item.unitPriceFormatted %></td>
+              <td class="num"><%= item.totalPriceFormatted %></td>
+            </tr>
+          <% }); %>
+        <% } %>
+      </tbody>
+    </table>
+
+    <div class="totals-wrap">
+      <div class="totals">
+        <div class="row"><span>Subtotal</span><span><%= quotation.subtotalFormatted %></span></div>
+        <% if (quotation.taxEnabled) { %>
+          <div class="row"><span><%= quotation.taxName %><% if (quotation.taxRateFormatted) { %> (<%= quotation.taxRateFormatted %>%)<% } %></span><span><%= quotation.taxAmountFormatted %></span></div>
+        <% } %>
+        <div class="row grand"><span>Total</span><span><%= quotation.totalAmountFormatted %></span></div>
+      </div>
+    </div>
+
+    <% if (quotation.quotationNotes) { %>
+      <div class="notes"><strong>Terms &amp; Notes:</strong><br><%= quotation.quotationNotes %></div>
+    <% } %>
+
+    <footer class="doc-footer">
+      <span>Generated: <%= generatedAt %></span>
+      <span><%= branding && branding.isSnapshot ? 'Historical branding snapshot preserved' : 'Sign Board Lanka ERP' %></span>
+    </footer>
+  </main>
+</body>
+</html>

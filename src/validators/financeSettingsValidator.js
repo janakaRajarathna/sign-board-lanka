@@ -14,6 +14,12 @@ const LIMITS = {
   MAX_TAX_NAME_LEN: 50,
   MAX_PAYMENT_TERMS_LEN: 2000,
   MAX_REASON_LEN: 500,
+  MAX_COMPANY_NAME_LEN: 200,
+  MAX_COMPANY_ADDRESS_LEN: 1000,
+  MAX_COMPANY_PHONE_LEN: 50,
+  MAX_COMPANY_EMAIL_LEN: 150,
+  MAX_COMPANY_WEBSITE_LEN: 200,
+  MAX_COMPANY_TAX_ID_LEN: 100,
   MIN_TAX_RATE: 0,
   MAX_TAX_RATE: 100,
 };
@@ -217,6 +223,29 @@ function validateFinanceSettings(input = {}) {
     fieldErrors.reason = `Audit reason cannot exceed ${LIMITS.MAX_REASON_LEN} characters.`;
   }
 
+  function cleanOptionalText(raw, maxLen, key, label) {
+    const val = typeof raw === 'string' ? raw.trim() : '';
+    if (!val) return null;
+    if (val.length > maxLen) {
+      fieldErrors[key] = `${label} cannot exceed ${maxLen} characters.`;
+      return null;
+    }
+    return val;
+  }
+
+  const companyName = cleanOptionalText(src.companyName, LIMITS.MAX_COMPANY_NAME_LEN, 'companyName', 'Company name');
+  const companyAddress = cleanOptionalText(src.companyAddress, LIMITS.MAX_COMPANY_ADDRESS_LEN, 'companyAddress', 'Company address');
+  const companyPhone = cleanOptionalText(src.companyPhone, LIMITS.MAX_COMPANY_PHONE_LEN, 'companyPhone', 'Company phone');
+  const companyEmail = cleanOptionalText(src.companyEmail, LIMITS.MAX_COMPANY_EMAIL_LEN, 'companyEmail', 'Company email');
+  if (companyEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail)) {
+    fieldErrors.companyEmail = 'Company email must be a valid email address.';
+  }
+  const companyWebsite = cleanOptionalText(src.companyWebsite, LIMITS.MAX_COMPANY_WEBSITE_LEN, 'companyWebsite', 'Company website');
+  if (companyWebsite && !/^https?:\/\/[^\s]+$/i.test(companyWebsite)) {
+    fieldErrors.companyWebsite = 'Company website must start with http:// or https://.';
+  }
+  const companyTaxId = cleanOptionalText(src.companyTaxId, LIMITS.MAX_COMPANY_TAX_ID_LEN, 'companyTaxId', 'Company Tax ID / TIN');
+
   return {
     valid: Object.keys(fieldErrors).length === 0,
     value: {
@@ -229,6 +258,12 @@ function validateFinanceSettings(input = {}) {
       paymentTerms,
       paymentMethods: methodsResult.value,
       reason,
+      companyName,
+      companyAddress,
+      companyPhone,
+      companyEmail,
+      companyWebsite,
+      companyTaxId,
     },
     fieldErrors,
   };

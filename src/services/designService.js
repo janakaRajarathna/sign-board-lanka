@@ -13,6 +13,7 @@ const {
   validateRevisionReason,
   formatDesignStatusLabel,
 } = require('../validators/designValidator');
+const { captureDocumentBrandingSnapshot } = require('./brandingSnapshotService');
 
 const STORAGE_ROOT = path.resolve(__dirname, '..', '..', 'storage', 'designs');
 const ALLOWED_ROLES = new Set(['OWNER', 'PROJECT_MANAGER']);
@@ -73,6 +74,9 @@ function assertAuthorizedActor(userId, role, allowedRoles = ALLOWED_ROLES) {
 function mapDatabaseError(err, fallbackMessage) {
   if (err instanceof DesignError) {
     return err;
+  }
+  if (err && err.name === 'BrandingSnapshotError') {
+    return new DesignError(err.message, { statusCode: err.statusCode || 500 });
   }
   const code = err && typeof err.code === 'string' ? err.code : '';
   const msg = err && typeof err.message === 'string' ? err.message : '';
@@ -679,6 +683,11 @@ async function submitDesign({ userId, role, projectId, designNotes, file } = {})
         if (!created) {
           throw new DesignError('Failed to submit design version.', { statusCode: 500 });
         }
+
+        await captureDocumentBrandingSnapshot(client, {
+          documentType: 'DESIGN',
+          documentId: String(created.design_id),
+        });
 
         return {
           designId: Number(created.design_id),

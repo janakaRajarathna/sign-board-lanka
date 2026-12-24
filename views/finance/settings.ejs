@@ -23,6 +23,12 @@
     ? (Array.isArray(fv.paymentMethods) ? fv.paymentMethods : [])
     : (Array.isArray(s.paymentMethods) ? s.paymentMethods : ['CASH', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']);
   var currentReason = fv ? (fv.reason || '') : '';
+  var currentCompanyName = fv ? (fv.companyName || '') : (s.companyName || '');
+  var currentCompanyAddress = fv ? (fv.companyAddress || '') : (s.companyAddress || '');
+  var currentCompanyPhone = fv ? (fv.companyPhone || '') : (s.companyPhone || '');
+  var currentCompanyEmail = fv ? (fv.companyEmail || '') : (s.companyEmail || '');
+  var currentCompanyWebsite = fv ? (fv.companyWebsite || '') : (s.companyWebsite || '');
+  var currentCompanyTaxId = fv ? (fv.companyTaxId || '') : (s.companyTaxId || '');
 
   var METHOD_LABELS = {
     CASH: 'Cash',
@@ -107,7 +113,7 @@
   <!-- SETTINGS FORM (OWNER) OR READ-ONLY SUMMARY (ACCOUNTS) -->
   <div class="bg-surface-container-low border border-outline-variant/30 p-space-md lg:p-space-lg">
     <% if (!readOnly) { %>
-      <form action="/finance/settings" method="POST" class="space-y-space-lg">
+      <form action="/finance/settings" method="POST" enctype="multipart/form-data" class="space-y-space-lg">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
@@ -269,6 +275,65 @@
           </div>
         </div>
 
+        <!-- COMPANY BRANDING (MIGRATION 011) -->
+        <div class="border-t border-outline-variant/30 pt-space-md space-y-space-md">
+          <div>
+            <h2 class="font-headline-sm text-headline-sm text-on-surface">Company Branding (A4 Documents &amp; PDFs)</h2>
+            <p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+              Issued documents preserve an immutable branding snapshot; updating logo or details never alters previously issued documents.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+            <div>
+              <label for="companyName" class="block font-label-md text-label-md text-on-surface mb-1">Company Legal Name</label>
+              <input id="companyName" name="companyName" type="text" maxlength="200" value="<%= currentCompanyName %>" placeholder="Sign Board Lanka" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+              <% if (fErrors.companyName) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyName %></p><% } %>
+            </div>
+            <div>
+              <label for="companyTaxId" class="block font-label-md text-label-md text-on-surface mb-1">Tax ID / VAT / TIN</label>
+              <input id="companyTaxId" name="companyTaxId" type="text" maxlength="100" value="<%= currentCompanyTaxId %>" placeholder="Optional TIN / VAT number" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+              <% if (fErrors.companyTaxId) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyTaxId %></p><% } %>
+            </div>
+            <div>
+              <label for="companyPhone" class="block font-label-md text-label-md text-on-surface mb-1">Company Phone</label>
+              <input id="companyPhone" name="companyPhone" type="text" maxlength="50" value="<%= currentCompanyPhone %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+              <% if (fErrors.companyPhone) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyPhone %></p><% } %>
+            </div>
+            <div>
+              <label for="companyEmail" class="block font-label-md text-label-md text-on-surface mb-1">Company Email</label>
+              <input id="companyEmail" name="companyEmail" type="email" maxlength="150" value="<%= currentCompanyEmail %>" class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+              <% if (fErrors.companyEmail) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyEmail %></p><% } %>
+            </div>
+            <div>
+              <label for="companyWebsite" class="block font-label-md text-label-md text-on-surface mb-1">Company Website</label>
+              <input id="companyWebsite" name="companyWebsite" type="url" maxlength="200" value="<%= currentCompanyWebsite %>" placeholder="https://..." class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary">
+              <% if (fErrors.companyWebsite) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyWebsite %></p><% } %>
+            </div>
+            <div>
+              <label for="companyLogo" class="block font-label-md text-label-md text-on-surface mb-1">Company Logo (PNG or JPG/JPEG, max 2 MB)</label>
+              <input id="companyLogo" name="companyLogo" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" class="w-full h-10 px-2 py-1.5 bg-surface-container-lowest border border-outline-variant/60 text-on-surface text-body-sm">
+              <% if (fErrors.companyLogo) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyLogo %></p><% } %>
+            </div>
+          </div>
+
+          <div>
+            <label for="companyAddress" class="block font-label-md text-label-md text-on-surface mb-1">Company Address</label>
+            <textarea id="companyAddress" name="companyAddress" rows="2" maxlength="1000" class="w-full p-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface focus:outline-none focus:border-primary"><%= currentCompanyAddress %></textarea>
+            <% if (fErrors.companyAddress) { %><p class="mt-1 font-label-sm text-label-sm text-error"><%= fErrors.companyAddress %></p><% } %>
+          </div>
+
+          <% if (s.companyLogoDataUrl) { %>
+            <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 inline-flex items-center gap-space-md">
+              <img src="<%= s.companyLogoDataUrl %>" alt="Current Company Logo" style="max-height:56px;max-width:160px;object-fit:contain;background:#fff;padding:4px;">
+              <div class="font-label-sm text-on-surface-variant">
+                <div>Current Logo: <span class="font-code-tabular text-on-surface"><%= s.companyLogoFilename %></span></div>
+                <% if (s.companyLogoSha256) { %><div>SHA-256: <span class="font-code-tabular"><%= s.companyLogoSha256.slice(0, 16) %>…</span></div><% } %>
+              </div>
+            </div>
+          <% } %>
+        </div>
+
         <div class="flex items-center justify-end pt-space-sm border-t border-outline-variant/30">
           <button type="submit" class="px-5 py-2.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-lg text-label-lg transition-colors cursor-pointer">
             Save Finance Settings
@@ -304,6 +369,19 @@
         <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 sm:col-span-2 lg:col-span-3">
           <div class="font-label-sm text-label-sm text-outline uppercase">Default Payment Terms</div>
           <div class="font-body-md text-on-surface mt-1"><%= currentPaymentTerms || '—' %></div>
+        </div>
+        <div class="p-space-sm bg-surface-container-lowest border border-outline-variant/30 sm:col-span-2 lg:col-span-3">
+          <div class="font-label-sm text-label-sm text-outline uppercase">Company Branding</div>
+          <div class="font-body-md text-on-surface mt-1 space-y-1">
+            <div><strong><%= currentCompanyName || 'Sign Board Lanka (Default)' %></strong><% if (currentCompanyTaxId) { %> · Tax ID: <%= currentCompanyTaxId %><% } %></div>
+            <% if (currentCompanyAddress) { %><div class="text-body-sm text-on-surface-variant whitespace-pre-line"><%= currentCompanyAddress %></div><% } %>
+            <% if (currentCompanyPhone || currentCompanyEmail || currentCompanyWebsite) { %>
+              <div class="text-body-sm text-on-surface-variant"><%= [currentCompanyPhone, currentCompanyEmail, currentCompanyWebsite].filter(Boolean).join(' · ') %></div>
+            <% } %>
+            <% if (s.companyLogoDataUrl) { %>
+              <div class="pt-1"><img src="<%= s.companyLogoDataUrl %>" alt="Company Logo" style="max-height:48px;max-width:140px;object-fit:contain;background:#fff;padding:4px;"></div>
+            <% } %>
+          </div>
         </div>
       </div>
     <% } %>
