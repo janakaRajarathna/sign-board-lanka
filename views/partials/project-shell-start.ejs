@@ -11,6 +11,8 @@
   var siteVisitsActive = currentPath === 'site-visits';
   var designsActive = currentPath === 'designs' || currentPath === 'designs-detail';
   var qualityActive = currentPath === 'quality-and-installation';
+  var docsFeedbackActive = currentPath === 'documents-and-feedback';
+  var reportsHistoryActive = currentPath === 'reports-and-history';
   var budgetsActive = currentPath === 'budgets' || currentPath === 'budgets-detail';
   var quotationsActive = currentPath === 'quotations' || currentPath === 'quotations-detail';
   var invoicesActive = currentPath === 'invoices' || currentPath === 'invoices-detail';
@@ -82,6 +84,18 @@
            <% if (qualityActive) { %>aria-current="page"<% } %>>
           <span class="material-symbols-outlined text-[18px]">verified</span>
           <span class="font-body-md text-body-md">Quality &amp; Installation</span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= docsFeedbackActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/documents"
+           <% if (docsFeedbackActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">folder_shared</span>
+          <span class="font-body-md text-body-md">Documents &amp; Feedback</span>
+        </a>
+        <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= reportsHistoryActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/reports"
+           <% if (reportsHistoryActive) { %>aria-current="page"<% } %>>
+          <span class="material-symbols-outlined text-[18px]">history_edu</span>
+          <span class="font-body-md text-body-md">Reports &amp; History</span>
         </a>
         <% } %>
         <% if (isOwner || isAccounts) { %>

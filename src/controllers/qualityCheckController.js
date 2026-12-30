@@ -74,7 +74,8 @@ async function getQualityChecks(req, res, next) {
     const user = getAuthorizedUser(req, res);
     if (!user) return;
 
-    const { search, result, page } = req.query || {};
+    const { search, result, page, projectId } = req.query || {};
+    const preselectedProjectId = parsePositiveInteger(projectId);
 
     const [data, eligibleProjects] = await Promise.all([
       qualityCheckService.listQualityChecks({
@@ -102,7 +103,7 @@ async function getQualityChecks(req, res, next) {
       eligibleProjects,
       qcError: null,
       fieldErrors: {},
-      formValues: {},
+      formValues: preselectedProjectId ? { projectId: String(preselectedProjectId) } : {},
       flashMessage: consumeFlash(req),
     });
   } catch (err) {

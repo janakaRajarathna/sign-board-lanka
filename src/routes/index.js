@@ -10,6 +10,10 @@ const siteVisitController = require('../controllers/siteVisitController');
 const budgetController = require('../controllers/budgetController');
 const designController = require('../controllers/designController');
 const qualityCheckController = require('../controllers/qualityCheckController');
+const installationController = require('../controllers/installationController');
+const projectDocumentController = require('../controllers/projectDocumentController');
+const feedbackController = require('../controllers/feedbackController');
+const reportsController = require('../controllers/reportsController');
 const financeSettingsController = require('../controllers/financeSettingsController');
 const quotationController = require('../controllers/quotationController');
 const paymentController = require('../controllers/paymentController');
@@ -31,6 +35,7 @@ const {
 } = require('../middleware/securityHeaders');
 const { handleSiteVisitPhotoUpload } = require('../middleware/siteVisitUpload');
 const { handleDesignUpload } = require('../middleware/designUpload');
+const { handleProjectDocumentUpload } = require('../middleware/projectDocumentUpload');
 const { handleBrandingLogoUpload } = require('../middleware/brandingLogoUpload');
 
 const router = express.Router();
@@ -213,6 +218,96 @@ router.post(
   requireAuth,
   requireRole('OWNER', 'PROJECT_MANAGER'),
   qualityCheckController.postCreateQualityCheck
+);
+
+// Installation Management – OWNER & PROJECT_MANAGER (PM scoped to assigned active projects; verify is OWNER only)
+router.get(
+  '/installations',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  installationController.getInstallations
+);
+
+router.post(
+  '/installations',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  installationController.postCreateInstallation
+);
+
+router.post(
+  '/installations/:installationId/edit',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  installationController.postUpdateInstallation
+);
+
+router.post(
+  '/installations/:installationId/complete',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  installationController.postCompleteInstallation
+);
+
+router.post(
+  '/installations/:installationId/cancel',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  installationController.postCancelInstallation
+);
+
+router.post(
+  '/installations/:installationId/verify',
+  requireAuth,
+  requireRole('OWNER'),
+  installationController.postVerifyInstallation
+);
+
+// Documents Management – OWNER & PROJECT_MANAGER (PM scoped to assigned projects)
+router.get(
+  '/documents',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  projectDocumentController.getDocuments
+);
+
+router.post(
+  '/documents',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  handleProjectDocumentUpload,
+  routeCsrfProtection,
+  projectDocumentController.postUploadDocument
+);
+
+router.get(
+  '/documents/:documentId/download',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  projectDocumentController.getDocumentDownload
+);
+
+// Customer Feedback – OWNER & PROJECT_MANAGER (strictly COMPLETED projects; enforced by DB trigger)
+router.get(
+  '/feedback',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  feedbackController.getFeedback
+);
+
+router.post(
+  '/feedback',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  feedbackController.postCreateFeedback
+);
+
+// Operational Reports & Unified Project History – OWNER & PROJECT_MANAGER (PM scoped to assigned projects)
+router.get(
+  '/reports',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  reportsController.getReports
 );
 
 // Design Management – PM submits/resubmits, OWNER reviews/approves/requests revision, ACCOUNTS excluded

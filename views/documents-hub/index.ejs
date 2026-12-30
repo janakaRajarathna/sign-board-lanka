@@ -1,0 +1,246 @@
+<%
+  var d = data || {};
+  var documents = Array.isArray(d.documents) ? d.documents : [];
+  var pagination = d.pagination || { page: 1, pageSize: 15, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', category: '', projectId: '' };
+  var eligible = typeof eligibleProjects !== 'undefined' && Array.isArray(eligibleProjects) ? eligibleProjects : [];
+  var catList = typeof categories !== 'undefined' && Array.isArray(categories) ? categories : ['REQUIREMENTS', 'DESIGN', 'QUOTATION', 'PAYMENT_EVIDENCE', 'INSTALLATION_PHOTO', 'OTHER'];
+  var errMsg = typeof docError !== 'undefined' ? docError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var isOwner = user && user.role === 'OWNER';
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+
+  function formatBytes(bytes) {
+    if (bytes == null || isNaN(Number(bytes))) return '—';
+    var n = Number(bytes);
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ' ' + dt.toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Documents & Feedback' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'documents-and-feedback' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- HEADER & TABS -->
+  <div class="flex flex-col gap-space-sm">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+      <div>
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Documents &amp; Feedback</h1>
+        <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+          Upload and manage project documents for <%= isOwner ? 'all projects' : 'your assigned projects' %>. Max 10 MB per file.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <a href="/designs" class="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase">Design Files</a>
+        <a href="/site-visits" class="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase">Site Visit Photos</a>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 border-b border-outline-variant/30 pb-2">
+      <a href="/documents" aria-current="page" class="px-3 py-1.5 font-label-sm uppercase bg-primary-container text-on-primary-container font-semibold">
+        Project Documents
+      </a>
+      <a href="/feedback" class="px-3 py-1.5 font-label-sm uppercase bg-surface-container-high hover:bg-surface-container-highest text-on-surface">
+        Customer Feedback
+      </a>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+  <div class="bg-secondary-container/40 border border-secondary/30 px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
+    <%= flash %>
+  </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+  <div class="bg-error-container border border-error/40 px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container">
+    <%= errMsg %>
+  </div>
+  <% } %>
+
+  <!-- UPLOAD DOCUMENT FORM -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">Upload Project Document</h2>
+    <% if (eligible.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">No projects available for document upload.</p>
+    <% } else { %>
+      <form method="POST" action="/documents" enctype="multipart/form-data" class="space-y-space-md">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+          <div class="space-y-1">
+            <label for="doc-project-id" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Project <span class="text-error">*</span></label>
+            <select id="doc-project-id" name="projectId" required class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface font-code-tabular focus:outline-none focus:border-primary">
+              <option value="">Select project...</option>
+              <% eligible.forEach(function(p) { %>
+                <option value="<%= p.projectId %>" <%= String(fValues.projectId || '') === String(p.projectId) ? 'selected' : '' %>>
+                  <%= p.projectCode %> | <%= p.projectName %>
+                </option>
+              <% }); %>
+            </select>
+            <% if (fErrors.projectId) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.projectId %></p>
+            <% } %>
+          </div>
+
+          <div class="space-y-1">
+            <label for="doc-category" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Category <span class="text-error">*</span></label>
+            <select id="doc-category" name="category" required class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface focus:outline-none focus:border-primary">
+              <% catList.forEach(function(cat) { %>
+                <option value="<%= cat %>" <%= String(fValues.category || '') === cat ? 'selected' : '' %>><%= cat.replace(/_/g, ' ') %></option>
+              <% }); %>
+            </select>
+            <% if (fErrors.category) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.category %></p>
+            <% } %>
+          </div>
+
+          <div class="space-y-1">
+            <label for="doc-name" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Document Name</label>
+            <input id="doc-name" name="documentName" type="text" maxlength="200" value="<%= fValues.documentName || '' %>" placeholder="Defaults to uploaded filename" class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface placeholder:text-outline focus:outline-none focus:border-primary">
+            <% if (fErrors.documentName) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.documentName %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md items-start">
+          <div class="space-y-1">
+            <label for="doc-file" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">File (PDF, PNG, JPG, WebP, DOC, XLS, TXT — max 10 MB) <span class="text-error">*</span></label>
+            <input id="doc-file" name="documentFile" type="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.txt" class="w-full h-10 px-2 py-1.5 bg-surface-container border border-outline-variant/50 text-on-surface font-body-sm">
+            <% if (fErrors.documentFile) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.documentFile %></p>
+            <% } %>
+          </div>
+
+          <div class="space-y-1">
+            <label for="doc-desc" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Description (Optional)</label>
+            <input id="doc-desc" name="description" type="text" maxlength="2000" value="<%= fValues.description || '' %>" placeholder="Short note about this document..." class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface placeholder:text-outline focus:outline-none focus:border-primary">
+            <% if (fErrors.description) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.description %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="submit" class="px-5 py-2.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md uppercase tracking-wider cursor-pointer">
+            Upload Document
+          </button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- FILTERS -->
+  <form method="GET" action="/documents" class="flex flex-wrap gap-space-sm items-center bg-surface-container-low border border-outline-variant/30 p-space-sm">
+    <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search document name, description, or project..." class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface flex-1 min-w-[220px]">
+    <select name="category" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+      <option value="">All Categories</option>
+      <% catList.forEach(function(cat) { %>
+        <option value="<%= cat %>" <%= filters.category === cat ? 'selected' : '' %>><%= cat.replace(/_/g, ' ') %></option>
+      <% }); %>
+    </select>
+    <button type="submit" class="h-9 px-4 bg-primary-container text-on-primary-container font-label-sm uppercase cursor-pointer">Filter</button>
+    <% if (filters.search || filters.category || filters.projectId) { %>
+      <a href="/documents" class="h-9 px-3 inline-flex items-center bg-surface-container-high text-on-surface font-label-sm uppercase">Clear</a>
+    <% } %>
+  </form>
+
+  <!-- DOCUMENTS TABLE -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Uploaded Project Documents</h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= totalCount %> file<%= totalCount === 1 ? '' : 's' %></span>
+    </div>
+    <% if (documents.length === 0) { %>
+      <div class="p-space-lg text-center text-on-surface-variant font-body-sm">
+        <span class="material-symbols-outlined text-outline text-[32px] mb-2 block">folder_open</span>
+        No project documents uploaded yet.
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+              <th class="px-space-md py-2.5">Document</th>
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Category</th>
+              <th class="px-space-md py-2.5">Size</th>
+              <th class="px-space-md py-2.5">Uploaded</th>
+              <th class="px-space-md py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% documents.forEach(function(doc) { %>
+            <tr class="hover:bg-surface-container/40">
+              <td class="px-space-md py-3 max-w-xs">
+                <div class="text-on-surface font-semibold truncate"><%= doc.documentName %></div>
+                <% if (doc.description) { %>
+                  <div class="text-on-surface-variant text-[12px] truncate"><%= doc.description %></div>
+                <% } %>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap">
+                <a href="/projects/<%= doc.projectId %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= doc.projectCode %></a>
+                <div class="text-on-surface-variant text-[12px]"><%= doc.projectName %></div>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap">
+                <span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-label-sm uppercase"><%= doc.category.replace(/_/g, ' ') %></span>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= formatBytes(doc.fileSize) %></td>
+              <td class="px-space-md py-3 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant">
+                <%= doc.uploadedByName %><br><%= fmtDateTime(doc.uploadedAt) %>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap text-right">
+                <div class="inline-flex gap-1.5">
+                  <a href="/documents/<%= doc.documentId %>/download" target="_blank" rel="noopener" class="px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase">View</a>
+                  <a href="/documents/<%= doc.documentId %>/download?download=1" class="px-2.5 py-1 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm uppercase">Download</a>
+                </div>
+              </td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <% if (totalPages > 1) { %>
+        <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex items-center justify-between font-body-sm">
+          <span class="text-on-surface-variant">Page <%= currentPage %> of <%= totalPages %></span>
+          <div class="flex gap-2">
+            <% if (currentPage > 1) { %>
+              <a href="/documents?page=<%= currentPage - 1 %><%= filters.search ? '&search=' + encodeURIComponent(filters.search) : '' %><%= filters.category ? '&category=' + encodeURIComponent(filters.category) : '' %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm uppercase">Previous</a>
+            <% } %>
+            <% if (currentPage < totalPages) { %>
+              <a href="/documents?page=<%= currentPage + 1 %><%= filters.search ? '&search=' + encodeURIComponent(filters.search) : '' %><%= filters.category ? '&category=' + encodeURIComponent(filters.category) : '' %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm uppercase">Next</a>
+            <% } %>
+          </div>
+        </div>
+      <% } %>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>
