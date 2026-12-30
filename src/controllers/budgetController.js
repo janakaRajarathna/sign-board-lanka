@@ -4,6 +4,7 @@ const budgetService = require('../services/budgetService');
 const { generateToken } = require('../middleware/csrfProtection');
 
 const ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS']);
+const READ_ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS', 'PROJECT_MANAGER']);
 const VALID_APPROVAL_STATUSES = new Set(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED', '']);
 const DEFAULT_CATEGORIES = ['Materials', 'Labour', 'Transport', 'Installation', 'Other'];
 
@@ -130,7 +131,7 @@ function handleMutationError(req, res, next, err, fallbackRenderer) {
  */
 async function getBudgets(req, res, next) {
   try {
-    const user = requireAuthorizedUser(req, res);
+    const user = requireAuthorizedUser(req, res, READ_ALLOWED_ROLES);
     if (!user) return;
 
     const { search, status, page, projectId } = req.query || {};
@@ -147,7 +148,7 @@ async function getBudgets(req, res, next) {
         page,
         pageSize: 10,
       }),
-      typeof budgetService.listEligibleProjectsForBudget === 'function'
+      user.role !== 'PROJECT_MANAGER' && typeof budgetService.listEligibleProjectsForBudget === 'function'
         ? budgetService.listEligibleProjectsForBudget({ userId: user.userId, role: user.role })
         : Promise.resolve([]),
     ]);
@@ -177,7 +178,7 @@ async function getBudgets(req, res, next) {
  */
 async function getBudgetDetails(req, res, next) {
   try {
-    const user = requireAuthorizedUser(req, res);
+    const user = requireAuthorizedUser(req, res, READ_ALLOWED_ROLES);
     if (!user) return;
 
     const budgetId = budgetService.parsePositiveInteger(req.params?.budgetId);

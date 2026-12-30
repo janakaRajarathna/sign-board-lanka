@@ -5,14 +5,24 @@
     <% } %>
     <div>
       <div class="brand-name"><%= (branding && branding.companyName) || 'Sign Board Lanka' %></div>
-      <div class="brand-meta"><% if (branding && branding.companyAddress) { %><%= branding.companyAddress %><% } %><% if (branding && branding.companyPhone) { %><%= branding.companyAddress ? '\n' : '' %>Tel: <%= branding.companyPhone %><% } %><% if (branding && branding.companyEmail) { %> &bull; <%= branding.companyEmail %><% } %><% if (branding && branding.companyTaxId) { %>&#10;Tax ID: <%= branding.companyTaxId %><% } %></div>
+      <div class="brand-meta">
+        <% if (branding && branding.companyAddress) { %><div><%= branding.companyAddress %></div><% } %>
+        <% if (branding && (branding.companyPhone || branding.companyEmail)) { %>
+          <div>
+            <% if (branding.companyPhone) { %>Tel: <%= branding.companyPhone %><% } %>
+            <% if (branding.companyPhone && branding.companyEmail) { %> &nbsp;|&nbsp; <% } %>
+            <% if (branding.companyEmail) { %><%= branding.companyEmail %><% } %>
+          </div>
+        <% } %>
+        <% if (branding && branding.companyTaxId) { %><div>Tax ID: <%= branding.companyTaxId %></div><% } %>
+      </div>
     </div>
   </div>
   <div class="doc-badge">
     <div class="doc-type"><%= docHeading %></div>
     <div class="doc-number"><%= docRef %></div>
     <% if (docStatus) { %>
-      <div style="margin-top:4px;"><span class="status-pill"><%= docStatus %></span></div>
+      <div style="margin-top:6px;"><span class="status-pill"><%= docStatus %></span></div>
     <% } %>
   </div>
 </header>

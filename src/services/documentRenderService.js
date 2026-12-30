@@ -277,7 +277,7 @@ async function buildInvoiceDocumentViewModel({ userId, role, invoiceId }) {
 
 async function renderDocumentHtml(templateRelativePath, viewModel) {
   const templatePath = path.join(VIEWS_DIR, templateRelativePath);
-  return ejs.renderFile(templatePath, viewModel, { async: true });
+  return ejs.renderFile(templatePath, viewModel);
 }
 
 module.exports = {

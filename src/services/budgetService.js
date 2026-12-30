@@ -6,6 +6,7 @@ const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
 const VALID_APPROVAL_STATUSES = new Set(['DRAFT', 'PENDING', 'APPROVED', 'REJECTED']);
 const ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS']);
+const READ_ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS', 'PROJECT_MANAGER']);
 const VALID_CATEGORIES = ['Materials', 'Labour', 'Transport', 'Installation', 'Other'];
 const VALID_CATEGORY_SET = new Set(VALID_CATEGORIES);
 
@@ -246,7 +247,7 @@ async function listBudgets({ userId, role, search, status, page, pageSize } = {}
   if (!parsedUserId) {
     throw new Error('Invalid or missing userId');
   }
-  if (!ALLOWED_ROLES.has(role)) {
+  if (!READ_ALLOWED_ROLES.has(role)) {
     throw new Error('Unauthorized role for budget listing');
   }
 
@@ -263,6 +264,16 @@ async function listBudgets({ userId, role, search, status, page, pageSize } = {}
 
   const conditions = [];
   const params = [];
+
+  if (role === 'PROJECT_MANAGER') {
+    params.push(parsedUserId);
+    conditions.push(`EXISTS (
+      SELECT 1 FROM public.project_assignments pa
+      WHERE pa.project_id = p.project_id
+        AND pa.user_id = $${params.length}
+        AND pa.ended_at IS NULL
+    )`);
+  }
 
   if (cleanSearch !== '') {
     const wildcard = `%${escapeWildcard(cleanSearch)}%`;
@@ -447,11 +458,14 @@ async function listEligibleProjectsForBudget(actor) {
  * design version, line items, version history, and audit history.
  */
 async function getBudgetDetails(budgetId, actor) {
-  assertAuthorizedActor(actor?.userId, actor?.role);
+  assertAuthorizedActor(actor?.userId, actor?.role, READ_ALLOWED_ROLES);
   const parsedBudgetId = parsePositiveInteger(budgetId);
   if (!parsedBudgetId) {
     return null;
   }
+
+  const isPm = actor?.role === 'PROJECT_MANAGER';
+  const actorUserId = parsePositiveInteger(actor?.userId);
 
   const budgetSql = `
     SELECT
@@ -497,7 +511,13 @@ async function getBudgetDetails(budgetId, actor) {
     LEFT JOIN public.users sub ON sub.user_id = b.submitted_by
     LEFT JOIN public.users app ON app.user_id = b.approved_by
     LEFT JOIN public.users rej ON rej.user_id = b.rejected_by
-    WHERE b.budget_id = $1
+    WHERE b.budget_id = $1${isPm ? `
+      AND EXISTS (
+        SELECT 1 FROM public.project_assignments pa
+        WHERE pa.project_id = p.project_id
+          AND pa.user_id = $2
+          AND pa.ended_at IS NULL
+      )` : ''}
   `;
 
   const itemsSql = `
@@ -536,7 +556,7 @@ async function getBudgetDetails(budgetId, actor) {
   `;
 
   const [budgetResult, itemsResult, historyResult] = await Promise.all([
-    db.query(budgetSql, [parsedBudgetId]),
+    db.query(budgetSql, isPm ? [parsedBudgetId, actorUserId] : [parsedBudgetId]),
     db.query(itemsSql, [parsedBudgetId]),
     db.query(historySql, [parsedBudgetId]),
   ]);

@@ -90,6 +90,27 @@
           <span class="material-symbols-outlined text-[18px]">request_quote</span>
           <span class="font-body-md text-body-md"><%= isAccounts ? 'Quotation Management' : 'Quotations' %></span>
         </a>
+        <% } else { %>
+        <a class="flex items-center justify-between px-space-sm py-2 transition-colors <%= budgetsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/budgets"
+           <% if (budgetsActive) { %>aria-current="page"<% } %>>
+          <span class="flex items-center gap-space-sm">
+            <span class="material-symbols-outlined text-[18px]">monetization_on</span>
+            <span class="font-body-md text-body-md">Budgets</span>
+          </span>
+          <span class="font-code-tabular text-[10px] uppercase text-outline bg-surface-container-highest px-1.5 py-0.5">View Only</span>
+        </a>
+        <a class="flex items-center justify-between px-space-sm py-2 transition-colors <%= quotationsActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
+           href="/quotations"
+           <% if (quotationsActive) { %>aria-current="page"<% } %>>
+          <span class="flex items-center gap-space-sm">
+            <span class="material-symbols-outlined text-[18px]">request_quote</span>
+            <span class="font-body-md text-body-md">Quotations</span>
+          </span>
+          <span class="font-code-tabular text-[10px] uppercase text-outline bg-surface-container-highest px-1.5 py-0.5">View Only</span>
+        </a>
+        <% } %>
+        <% if (isOwner || isAccounts) { %>
         <a class="flex items-center gap-space-sm px-space-sm py-2 transition-colors <%= invoicesActive ? 'bg-primary-container text-on-primary-container font-semibold border-l-2 border-primary' : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface' %>"
            href="/invoices"
            <% if (invoicesActive) { %>aria-current="page"<% } %>>

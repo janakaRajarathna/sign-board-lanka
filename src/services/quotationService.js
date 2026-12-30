@@ -21,6 +21,7 @@ const {
 } = require('../validators/quotationValidator');
 
 const ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS']);
+const READ_ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS', 'PROJECT_MANAGER']);
 const OWNER_ONLY_ROLES = new Set(['OWNER']);
 const VALID_QUOTATION_STATUSES = new Set(['DRAFT', 'PENDING', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED']);
 const DEFAULT_PAGE_SIZE = 10;
@@ -245,8 +246,9 @@ async function insertQuotationHistory(client, {
 }
 
 async function listQuotations({ userId, role, search = '', status = '', page = 1, pageSize = DEFAULT_PAGE_SIZE } = {}) {
-  assertAuthorized(userId, role);
+  assertAuthorized(userId, role, READ_ALLOWED_ROLES);
 
+  const parsedUserId = parsePositiveInteger(userId);
   const cleanSearch = typeof search === 'string' ? search.trim() : '';
   const rawStatus = typeof status === 'string' ? status.trim().toUpperCase() : '';
   const cleanStatus = VALID_QUOTATION_STATUSES.has(rawStatus) ? rawStatus : '';
@@ -256,6 +258,15 @@ async function listQuotations({ userId, role, search = '', status = '', page = 1
 
   const conditions = [];
   const params = [];
+  if (role === 'PROJECT_MANAGER') {
+    params.push(parsedUserId);
+    conditions.push(`EXISTS (
+      SELECT 1 FROM public.project_assignments pa
+      WHERE pa.project_id = p.project_id
+        AND pa.user_id = $${params.length}
+        AND pa.ended_at IS NULL
+    )`);
+  }
   if (cleanSearch) {
     params.push(`%${escapeWildcard(cleanSearch)}%`);
     const p = `$${params.length}`;
@@ -389,11 +400,13 @@ async function listEligibleBudgetsForQuotation({ userId, role } = {}) {
 }
 
 async function getQuotationDetails({ userId, role, quotationId } = {}) {
-  assertAuthorized(userId, role);
+  assertAuthorized(userId, role, READ_ALLOWED_ROLES);
   const parsedId = parsePositiveInteger(quotationId);
   if (!parsedId) {
     throw new QuotationError('Invalid quotation identifier.', { statusCode: 400 });
   }
+  const isPm = role === 'PROJECT_MANAGER';
+  const parsedUserId = parsePositiveInteger(userId);
 
   try {
     const { rows } = await db.query(
@@ -423,8 +436,14 @@ async function getQuotationDetails({ userId, role, quotationId } = {}) {
          LEFT JOIN public.users rej ON rej.user_id = q.rejected_by
          LEFT JOIN public.users crej ON crej.user_id = q.customer_rejected_by
          LEFT JOIN public.users cdrec ON cdrec.user_id = q.customer_decision_recorded_by
-        WHERE q.quotation_id = $1`,
-      [parsedId]
+        WHERE q.quotation_id = $1${isPm ? `
+          AND EXISTS (
+            SELECT 1 FROM public.project_assignments pa
+            WHERE pa.project_id = p.project_id
+              AND pa.user_id = $2
+              AND pa.ended_at IS NULL
+          )` : ''}`,
+      isPm ? [parsedId, parsedUserId] : [parsedId]
     );
     const q = rows[0];
     if (!q) return null;

@@ -24,14 +24,56 @@
     <div class="grid-2">
       <div class="box">
         <h3>Customer</h3>
-        <p><strong><%= customer.fullName || '—' %></strong><% if (customer.address) { %>&#10;<%= customer.address %><% } %><% if (customer.phone) { %>&#10;Tel: <%= customer.phone %><% } %><% if (customer.email) { %>&#10;<%= customer.email %><% } %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Customer</td>
+              <td class="kv-value"><strong><%= customer.fullName || '—' %></strong></td>
+            </tr>
+            <% if (customer.address) { %>
+            <tr>
+              <td class="kv-label">Address</td>
+              <td class="kv-value"><%= customer.address %></td>
+            </tr>
+            <% } %>
+            <% if (customer.phone) { %>
+            <tr>
+              <td class="kv-label">Telephone</td>
+              <td class="kv-value"><%= customer.phone %></td>
+            </tr>
+            <% } %>
+            <% if (customer.email) { %>
+            <tr>
+              <td class="kv-label">Email</td>
+              <td class="kv-value"><%= customer.email %></td>
+            </tr>
+            <% } %>
+          </table>
+        </div>
       </div>
+
       <div class="box">
         <h3>Project &amp; Design Metadata</h3>
-        <p><strong><%= design.projectName %></strong>
-Project Code: <%= design.projectCode %>
-Version: v<%= design.versionNumber %>
-Submitted By: <%= design.createdByName || '—' %> (<%= design.createdAt %>)</p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Project</td>
+              <td class="kv-value"><strong><%= design.projectName %></strong></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Project Code</td>
+              <td class="kv-value"><%= design.projectCode %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Version</td>
+              <td class="kv-value">v<%= design.versionNumber %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Submitted By</td>
+              <td class="kv-value"><%= design.createdByName || '—' %> (<%= design.createdAt %>)</td>
+            </tr>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -50,13 +92,38 @@ Submitted By: <%= design.createdByName || '—' %> (<%= design.createdAt %>)</p>
     <% if (design.approvalStatus === 'APPROVED') { %>
       <div class="box">
         <h3>Internal Approval Record</h3>
-        <p>Approved by <strong><%= design.approvedByName || '—' %></strong> on <%= design.approvedAt || '—' %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Approved By</td>
+              <td class="kv-value"><strong><%= design.approvedByName || '—' %></strong></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Date</td>
+              <td class="kv-value"><%= design.approvedAt || '—' %></td>
+            </tr>
+          </table>
+        </div>
       </div>
     <% } else if (design.approvalStatus === 'REJECTED') { %>
       <div class="box">
         <h3>Revision Request Record</h3>
-        <p>Requested by <strong><%= design.rejectedByName || '—' %></strong> on <%= design.rejectedAt || '—' %>
-Reason: <%= design.revisionReason || '—' %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Requested By</td>
+              <td class="kv-value"><strong><%= design.rejectedByName || '—' %></strong></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Date</td>
+              <td class="kv-value"><%= design.rejectedAt || '—' %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Reason</td>
+              <td class="kv-value"><%= design.revisionReason || '—' %></td>
+            </tr>
+          </table>
+        </div>
       </div>
     <% } %>
 

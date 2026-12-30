@@ -2,9 +2,26 @@
 
 const invoiceService = require('../services/invoiceService');
 const financeQueryService = require('../services/financeQueryService');
+const approvalLinkService = require('../services/approvalLinkService');
 const { FinanceError } = require('../services/financeFoundationService');
 const { parsePositiveBigIntParam } = financeQueryService;
 const { generateToken } = require('../middleware/csrfProtection');
+
+async function loadInvoiceApprovalDataSafe(user, invoiceId) {
+  if (!user || (user.role !== 'OWNER' && user.role !== 'ACCOUNTS')) {
+    return { links: [], decisions: [] };
+  }
+  try {
+    return await approvalLinkService.listApprovalLinksForResource({
+      userId: user.userId,
+      role: user.role,
+      resourceType: 'INVOICE',
+      resourceId: invoiceId,
+    });
+  } catch (_err) {
+    return { links: [], decisions: [] };
+  }
+}
 
 const ALL_SYSTEM_ROLES = new Set(['OWNER', 'PROJECT_MANAGER', 'ACCOUNTS']);
 const ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS']);
@@ -231,10 +248,12 @@ async function getInvoiceDetails(req, res, next) {
     if (wantsJson(req)) {
       return res.json({ invoice });
     }
+    const approvalData = await loadInvoiceApprovalDataSafe(user, invoiceId);
     return res.render('invoices/detail', {
       user,
       csrfToken: generateToken(req),
       invoice,
+      approvalData,
       flashMessage: consumeFlash(req),
     });
   } catch (err) {

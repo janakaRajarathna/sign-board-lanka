@@ -22,6 +22,7 @@ async function loadQuotationApprovalDataSafe(user, quotationId) {
 }
 
 const ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS']);
+const READ_ALLOWED_ROLES = new Set(['OWNER', 'ACCOUNTS', 'PROJECT_MANAGER']);
 const OWNER_ONLY_ROLES = new Set(['OWNER']);
 const VALID_STATUSES = new Set(['DRAFT', 'PENDING', 'APPROVED', 'SENT', 'ACCEPTED', 'REJECTED', '']);
 
@@ -140,7 +141,7 @@ function handleError(req, res, next, err, fallbackRenderer) {
 
 async function getQuotations(req, res, next) {
   try {
-    const user = requireAuthorizedUser(req, res);
+    const user = requireAuthorizedUser(req, res, READ_ALLOWED_ROLES);
     if (!user) return;
 
     const { search, status, page } = req.query || {};
@@ -156,7 +157,9 @@ async function getQuotations(req, res, next) {
         page: parsePositiveInteger(page) || 1,
         pageSize: 10,
       }),
-      quotationService.listEligibleBudgetsForQuotation({ userId: user.userId, role: user.role }),
+      user.role !== 'PROJECT_MANAGER'
+        ? quotationService.listEligibleBudgetsForQuotation({ userId: user.userId, role: user.role })
+        : Promise.resolve([]),
     ]);
 
     if (wantsJson(req)) {
@@ -213,7 +216,7 @@ async function postCreateQuotation(req, res, next) {
 
 async function getQuotationDetails(req, res, next) {
   try {
-    const user = requireAuthorizedUser(req, res);
+    const user = requireAuthorizedUser(req, res, READ_ALLOWED_ROLES);
     if (!user) return;
 
     const quotationId = parsePositiveInteger(req.params?.quotationId);

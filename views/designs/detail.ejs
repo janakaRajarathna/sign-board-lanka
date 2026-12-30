@@ -223,16 +223,16 @@
       <div>
         <h2 class="font-headline-sm text-headline-sm text-on-surface">Customer QR Approval &amp; Decisions</h2>
         <p class="font-body-sm text-body-sm text-on-surface-variant">
-          Generate a 14-day public QR approval link for Design v<%= d.versionNumber %> when status is PENDING. Customer decisions never auto-advance Stage 3.
+          After Owner approval, generate a single 14-day public QR link so the customer can review and approve/reject the Design, Quotation, and Invoice together on one page.
         </p>
       </div>
-      <% if (isPending && d.projectStatus === 'ACTIVE') { %>
+      <% if (isApproved && d.projectStatus === 'ACTIVE') { %>
         <form method="POST" action="/approval-links">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <input type="hidden" name="resourceType" value="DESIGN">
-          <input type="hidden" name="resourceId" value="<%= d.designId %>">
+          <input type="hidden" name="resourceType" value="PROJECT">
+          <input type="hidden" name="resourceId" value="<%= d.projectId %>">
           <button type="submit" class="h-9 px-4 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md cursor-pointer">
-            Generate / Rotate QR Link
+            Generate / Rotate Customer QR Link
           </button>
         </form>
       <% } %>

@@ -11,9 +11,10 @@ const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 const DEFAULT_TTL_DAYS = 14;
 const MAX_COMMENT_LENGTH = 2000;
 
-const ALLOWED_RESOURCE_TYPES = new Set(['DESIGN', 'QUOTATION']);
+const ALLOWED_RESOURCE_TYPES = new Set(['DESIGN', 'QUOTATION', 'INVOICE', 'PROJECT']);
 const DESIGN_DECISIONS = new Set(['APPROVE', 'REJECT', 'REQUEST_REVISION']);
 const QUOTATION_DECISIONS = new Set(['ACCEPT', 'REJECT', 'REQUEST_REVISION']);
+const INVOICE_DECISIONS = new Set(['APPROVE', 'REJECT', 'REQUEST_REVISION']);
 
 class ApprovalLinkError extends Error {
   constructor(message, { statusCode = 400, code = 'APPROVAL_LINK_ERROR' } = {}) {
@@ -79,8 +80,8 @@ function assertLinkAdminRole(role, resourceType) {
   if (resourceType === 'DESIGN' && role !== 'OWNER') {
     throw new ApprovalLinkError('Forbidden: only OWNER can manage design approval links.', { statusCode: 403 });
   }
-  if (resourceType === 'QUOTATION' && role !== 'OWNER' && role !== 'ACCOUNTS') {
-    throw new ApprovalLinkError('Forbidden: only OWNER or ACCOUNTS can manage quotation approval links.', { statusCode: 403 });
+  if ((resourceType === 'QUOTATION' || resourceType === 'INVOICE' || resourceType === 'PROJECT') && role !== 'OWNER' && role !== 'ACCOUNTS') {
+    throw new ApprovalLinkError(`Forbidden: only OWNER or ACCOUNTS can manage ${resourceType.toLowerCase()} approval links.`, { statusCode: 403 });
   }
 }
 
@@ -156,22 +157,23 @@ async function createOrRotateApprovalLink({ userId, role, resourceType, resource
   const qrDataUrl = await qrService.generateQrDataUrl(approvalUrl);
   const qrSvg = await qrService.generateQrSvg(approvalUrl);
 
-  return {
-    linkId: String(row.link_id),
-    resourceType: row.resource_type,
-    projectId: String(row.project_id),
-    designId: row.design_id ? String(row.design_id) : null,
-    quotationId: row.quotation_id ? String(row.quotation_id) : null,
-    versionNumber: Number(row.version_number),
-    status: row.status,
-    expiresAt: row.expires_at,
-    createdAt: row.created_at,
-    // One-time exposure only — never persisted in DB!
-    rawToken,
-    approvalUrl,
-    qrDataUrl,
-    qrSvg,
-  };
+    return {
+      linkId: String(row.link_id),
+      resourceType: row.resource_type,
+      projectId: String(row.project_id),
+      designId: row.design_id ? String(row.design_id) : null,
+      quotationId: row.quotation_id ? String(row.quotation_id) : null,
+      invoiceId: normalizedType === 'INVOICE' ? String(parsedId) : null,
+      versionNumber: Number(row.version_number),
+      status: row.status,
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+      // One-time exposure only — never persisted in DB!
+      rawToken,
+      approvalUrl,
+      qrDataUrl,
+      qrSvg,
+    };
 }
 
 /**
@@ -334,7 +336,7 @@ async function resolvePublicLinkByToken(rawToken, { ipHash = null, userAgent = n
       [link.project_id, link.design_id, link.version_number]
     );
     const d = designRes.rows[0];
-    if (!d || d.approval_status !== 'PENDING' || d.has_newer_version) {
+    if (!d || d.approval_status !== 'APPROVED' || d.has_newer_version) {
       await safeRecordPublicEvent({ linkId: link.link_id, eventType: 'INVALID_ACCESS', ipHash, userAgent });
       return null;
     }
@@ -385,7 +387,7 @@ async function resolvePublicLinkByToken(rawToken, { ipHash = null, userAgent = n
       [link.project_id, link.quotation_id, link.version_number]
     );
     const q = quoteRes.rows[0];
-    if (!q || q.quotation_status !== 'SENT' || q.has_newer_version) {
+    if (!q || (q.quotation_status !== 'APPROVED' && q.quotation_status !== 'SENT') || q.has_newer_version) {
       await safeRecordPublicEvent({ linkId: link.link_id, eventType: 'INVALID_ACCESS', ipHash, userAgent });
       return null;
     }
@@ -434,15 +436,240 @@ async function resolvePublicLinkByToken(rawToken, { ipHash = null, userAgent = n
     };
   }
 
+  if (link.resource_type === 'INVOICE') {
+    const invRes = await pool.query(
+      `SELECT i.invoice_id, i.invoice_number, i.project_id, i.invoice_status,
+              i.invoice_date, i.currency_code, i.tax_enabled, i.tax_name, i.tax_rate,
+              i.subtotal, i.tax_amount, i.total_amount, i.advance_paid, i.balance_amount
+         FROM public.invoices i
+        WHERE i.project_id = $1
+          AND i.invoice_id = $2`,
+      [link.project_id, link.invoice_id]
+    );
+    const inv = invRes.rows[0];
+    if (!inv || inv.invoice_status === 'CANCELLED' || inv.invoice_status === 'VOID') {
+      await safeRecordPublicEvent({ linkId: link.link_id, eventType: 'INVALID_ACCESS', ipHash, userAgent });
+      return null;
+    }
+
+    if (logView) {
+      await safeRecordPublicEvent({ linkId: link.link_id, eventType: 'VIEWED', ipHash, userAgent });
+    }
+
+    const totalNum = Number(inv.total_amount || 0);
+    const balNum = Number(inv.balance_amount || 0);
+    const paidStr = (Number.isFinite(totalNum) && Number.isFinite(balNum)) ? (totalNum - balNum).toFixed(2) : String(inv.advance_paid || '0.00');
+
+    return {
+      linkId: String(link.link_id),
+      resourceType: 'INVOICE',
+      projectCode: link.project_code,
+      projectName: link.project_name,
+      customerName: link.customer_name,
+      versionNumber: 1,
+      expiresAt: link.expires_at,
+      invoice: {
+        invoiceId: String(inv.invoice_id),
+        invoiceNumber: inv.invoice_number || `INV-${inv.invoice_id}`,
+        invoiceDate: inv.invoice_date || null,
+        invoiceStatus: inv.invoice_status || 'ISSUED',
+        currencyCode: inv.currency_code || null,
+        taxEnabled: Boolean(inv.tax_enabled),
+        taxName: inv.tax_name || null,
+        taxRateFormatted: formatTaxRate(inv.tax_rate),
+        subtotalFormatted: formatMoneyExact(inv.currency_code, inv.subtotal),
+        taxAmountFormatted: formatMoneyExact(inv.currency_code, inv.tax_amount),
+        totalAmountFormatted: formatMoneyExact(inv.currency_code, inv.total_amount),
+        advancePaidFormatted: formatMoneyExact(inv.currency_code, inv.advance_paid),
+        effectiveTotalPaidFormatted: formatMoneyExact(inv.currency_code, paidStr),
+        balanceAmountFormatted: formatMoneyExact(inv.currency_code, inv.balance_amount),
+      },
+    };
+  }
+
+  if (link.resource_type === 'PROJECT') {
+    const [designRes, quoteRes, invRes, decRes] = await Promise.all([
+      pool.query(
+        `SELECT dv.design_id, dv.version_number, dv.approval_status,
+                dv.original_filename, dv.stored_filename, dv.mime_type, dv.file_size,
+                dv.design_notes, dv.created_at
+           FROM public.design_versions dv
+          WHERE dv.project_id = $1
+            AND dv.approval_status = 'APPROVED'
+          ORDER BY dv.version_number DESC
+          LIMIT 1`,
+        [link.project_id]
+      ),
+      pool.query(
+        `SELECT q.quotation_id, q.quotation_number, q.version_number,
+                q.quotation_status, q.quotation_date, q.valid_until, q.currency_code,
+                q.tax_enabled, q.tax_name, q.tax_rate, q.subtotal, q.tax_amount,
+                q.total_amount, q.quotation_notes
+           FROM public.quotations q
+          WHERE q.project_id = $1
+            AND q.quotation_status IN ('APPROVED', 'SENT', 'ACCEPTED')
+          ORDER BY q.version_number DESC
+          LIMIT 1`,
+        [link.project_id]
+      ),
+      pool.query(
+        `SELECT i.invoice_id, i.invoice_number, i.invoice_status,
+                i.invoice_date, i.currency_code, i.tax_enabled, i.tax_name, i.tax_rate,
+                i.subtotal, i.tax_amount, i.total_amount, i.advance_paid, i.balance_amount
+           FROM public.invoices i
+          WHERE i.project_id = $1
+            AND (i.invoice_status IS NULL OR i.invoice_status NOT IN ('CANCELLED', 'VOID'))
+          ORDER BY i.invoice_id DESC
+          LIMIT 1`,
+        [link.project_id]
+      ),
+      pool.query(
+        `SELECT decision_id, resource_type, design_id, quotation_id, invoice_id,
+                version_number, decision, customer_comment, submitted_at
+           FROM public.customer_approval_decisions
+          WHERE link_id = $1
+          ORDER BY submitted_at DESC`,
+        [link.link_id]
+      ),
+    ]);
+
+    const decisions = decRes.rows || [];
+    const findDecision = (type, idField, idVal) => {
+      const hit = decisions.find((r) => r.resource_type === type && String(r[idField]) === String(idVal));
+      if (!hit) return null;
+      return {
+        decisionId: String(hit.decision_id),
+        resourceType: hit.resource_type,
+        versionNumber: Number(hit.version_number),
+        decision: hit.decision,
+        customerComment: hit.customer_comment || null,
+        submittedAt: hit.submitted_at,
+      };
+    };
+
+    const d = designRes.rows[0] || null;
+    const designPayload = d
+      ? {
+          designId: String(d.design_id),
+          versionNumber: Number(d.version_number),
+          originalFilename: d.original_filename || null,
+          storedFilename: d.stored_filename || null,
+          mimeType: d.mime_type || null,
+          fileSize: d.file_size !== null ? Number(d.file_size) : null,
+          designNotes: d.design_notes || null,
+          createdAt: d.created_at,
+          isImage: d.mime_type === 'image/png' || d.mime_type === 'image/jpeg',
+          isPdf: d.mime_type === 'application/pdf',
+          submittedDecision: findDecision('DESIGN', 'design_id', d.design_id),
+          canDecide: !findDecision('DESIGN', 'design_id', d.design_id),
+        }
+      : null;
+
+    const q = quoteRes.rows[0] || null;
+    let quotationPayload = null;
+    if (q) {
+      const itemsRes = await pool.query(
+        `SELECT item_name, description, quantity, unit_price, total_price
+           FROM public.quotation_items
+          WHERE quotation_id = $1
+          ORDER BY quotation_item_id ASC`,
+        [q.quotation_id]
+      );
+      const qDec = findDecision('QUOTATION', 'quotation_id', q.quotation_id);
+      const validCapExpired = q.valid_until
+        ? new Date(`${String(q.valid_until).slice(0, 10)}T23:59:59+05:30`).getTime() <= Date.now()
+        : false;
+      quotationPayload = {
+        quotationId: String(q.quotation_id),
+        quotationNumber: q.quotation_number || `QT-${q.quotation_id}`,
+        versionNumber: Number(q.version_number),
+        quotationStatus: q.quotation_status,
+        quotationDate: q.quotation_date || null,
+        validUntil: q.valid_until || null,
+        currencyCode: q.currency_code || null,
+        taxEnabled: Boolean(q.tax_enabled),
+        taxName: q.tax_name || null,
+        taxRateFormatted: formatTaxRate(q.tax_rate),
+        subtotalFormatted: formatMoneyExact(q.currency_code, q.subtotal),
+        taxAmountFormatted: formatMoneyExact(q.currency_code, q.tax_amount),
+        totalAmountFormatted: formatMoneyExact(q.currency_code, q.total_amount),
+        quotationNotes: q.quotation_notes || null,
+        items: (itemsRes.rows || []).map((item) => ({
+          itemName: item.item_name,
+          description: item.description || null,
+          quantity: String(item.quantity),
+          unitPriceFormatted: formatMoneyExact(q.currency_code, item.unit_price),
+          totalPriceFormatted: formatMoneyExact(q.currency_code, item.total_price),
+        })),
+        submittedDecision: qDec,
+        canDecide: !qDec && (q.quotation_status === 'APPROVED' || q.quotation_status === 'SENT') && !validCapExpired,
+      };
+    }
+
+    const inv = invRes.rows[0] || null;
+    let invoicePayload = null;
+    if (inv) {
+      const totalNum = Number(inv.total_amount || 0);
+      const balNum = Number(inv.balance_amount || 0);
+      const paidStr = (Number.isFinite(totalNum) && Number.isFinite(balNum)) ? (totalNum - balNum).toFixed(2) : String(inv.advance_paid || '0.00');
+      const iDec = findDecision('INVOICE', 'invoice_id', inv.invoice_id);
+      invoicePayload = {
+        invoiceId: String(inv.invoice_id),
+        invoiceNumber: inv.invoice_number || `INV-${inv.invoice_id}`,
+        invoiceDate: inv.invoice_date || null,
+        invoiceStatus: inv.invoice_status || 'ISSUED',
+        currencyCode: inv.currency_code || null,
+        taxEnabled: Boolean(inv.tax_enabled),
+        taxName: inv.tax_name || null,
+        taxRateFormatted: formatTaxRate(inv.tax_rate),
+        subtotalFormatted: formatMoneyExact(inv.currency_code, inv.subtotal),
+        taxAmountFormatted: formatMoneyExact(inv.currency_code, inv.tax_amount),
+        totalAmountFormatted: formatMoneyExact(inv.currency_code, inv.total_amount),
+        advancePaidFormatted: formatMoneyExact(inv.currency_code, inv.advance_paid),
+        effectiveTotalPaidFormatted: formatMoneyExact(inv.currency_code, paidStr),
+        balanceAmountFormatted: formatMoneyExact(inv.currency_code, inv.balance_amount),
+        submittedDecision: iDec,
+        canDecide: !iDec,
+      };
+    }
+
+    if (!designPayload && !quotationPayload && !invoicePayload) {
+      await safeRecordPublicEvent({ linkId: link.link_id, eventType: 'INVALID_ACCESS', ipHash, userAgent });
+      return null;
+    }
+
+    if (logView) {
+      await safeRecordPublicEvent({ linkId: link.link_id, eventType: 'VIEWED', ipHash, userAgent });
+    }
+
+    return {
+      linkId: String(link.link_id),
+      resourceType: 'PROJECT',
+      projectCode: link.project_code,
+      projectName: link.project_name,
+      customerName: link.customer_name,
+      versionNumber: 1,
+      expiresAt: link.expires_at,
+      design: designPayload,
+      quotation: quotationPayload,
+      invoice: invoicePayload,
+    };
+  }
+
   return null;
 }
 
 /**
- * Streams a design file strictly scoped to a valid public DESIGN approval token.
+ * Streams a design file strictly scoped to a valid public DESIGN or PROJECT approval token.
  */
 async function getPublicDesignFileByToken(rawToken, { ipHash = null, userAgent = null } = {}) {
   const resolved = await resolvePublicLinkByToken(rawToken, { ipHash, userAgent, logView: false });
-  if (!resolved || resolved.resourceType !== 'DESIGN' || !resolved.design || !resolved.design.storedFilename) {
+  if (
+    !resolved ||
+    (resolved.resourceType !== 'DESIGN' && resolved.resourceType !== 'PROJECT') ||
+    !resolved.design ||
+    !resolved.design.storedFilename
+  ) {
     return null;
   }
 
@@ -464,7 +691,7 @@ async function getPublicDesignFileByToken(rawToken, { ipHash = null, userAgent =
  * Submits an immutable customer decision via public.submit_public_approval_decision().
  * Does NOT update design_versions, quotations, or project stages.
  */
-async function submitPublicDecision({ rawToken, decision, comment, ipHash = null, userAgent = null } = {}) {
+async function submitPublicDecision({ rawToken, decision, comment, targetResourceType = null, ipHash = null, userAgent = null } = {}) {
   const tokenHash = hashApprovalToken(rawToken);
   if (!tokenHash) {
     await safeRecordPublicEvent({ eventType: 'INVALID_ACCESS', ipHash, userAgent });
@@ -472,8 +699,15 @@ async function submitPublicDecision({ rawToken, decision, comment, ipHash = null
   }
 
   const normalizedDecision = typeof decision === 'string' ? decision.trim().toUpperCase() : '';
-  if (!DESIGN_DECISIONS.has(normalizedDecision) && !QUOTATION_DECISIONS.has(normalizedDecision)) {
+  if (!DESIGN_DECISIONS.has(normalizedDecision) && !QUOTATION_DECISIONS.has(normalizedDecision) && !INVOICE_DECISIONS.has(normalizedDecision)) {
     return { ok: false, reason: 'INVALID_DECISION', message: 'Please select a valid decision.' };
+  }
+
+  const normalizedTarget = typeof targetResourceType === 'string' && targetResourceType.trim() !== ''
+    ? targetResourceType.trim().toUpperCase()
+    : null;
+  if (normalizedTarget && !['DESIGN', 'QUOTATION', 'INVOICE'].includes(normalizedTarget)) {
+    return { ok: false, reason: 'INVALID_DECISION', message: 'Please select a valid document.' };
   }
 
   const cleanComment = typeof comment === 'string' ? comment.trim() : '';
@@ -496,11 +730,28 @@ async function submitPublicDecision({ rawToken, decision, comment, ipHash = null
     const res = await pool.query(
       `SELECT outcome, decision_id, link_id, resource_type, project_id, design_id,
               quotation_id, version_number, decision, submitted_at
-         FROM public.submit_public_approval_decision($1, $2, $3, $4, $5)`,
-      [tokenHash, normalizedDecision, cleanComment || null, ipHash, userAgent ? String(userAgent).slice(0, 500) : null]
+         FROM public.submit_public_approval_decision($1, $2, $3, $4, $5, $6)`,
+      [
+        tokenHash,
+        normalizedDecision,
+        cleanComment || null,
+        ipHash,
+        userAgent ? String(userAgent).slice(0, 500) : null,
+        normalizedTarget,
+      ]
     );
     const row = res.rows[0];
-    if (!row || row.outcome !== 'RECORDED') {
+    if (!row) {
+      return { ok: false, reason: 'INVALID' };
+    }
+    if (row.outcome === 'ALREADY_SUBMITTED') {
+      return {
+        ok: false,
+        reason: 'ALREADY_SUBMITTED',
+        message: `A decision has already been recorded for this ${String(row.resource_type || 'document').toLowerCase()}.`,
+      };
+    }
+    if (row.outcome !== 'RECORDED') {
       return { ok: false, reason: 'INVALID' };
     }
     return {
@@ -526,6 +777,7 @@ async function submitPublicDecision({ rawToken, decision, comment, ipHash = null
 
 /**
  * Lists approval links (hash omitted) and customer decisions for internal detail views.
+ * For DESIGN, QUOTATION, or INVOICE, also includes unified PROJECT links for the same project.
  */
 async function listApprovalLinksForResource({ userId, role, resourceType, resourceId } = {}) {
   const normalizedType = typeof resourceType === 'string' ? resourceType.trim().toUpperCase() : '';
@@ -535,41 +787,99 @@ async function listApprovalLinksForResource({ userId, role, resourceType, resour
     throw new ApprovalLinkError('Invalid resource ID.', { statusCode: 400 });
   }
 
-  const col = normalizedType === 'DESIGN' ? 'al.design_id' : 'al.quotation_id';
+  let projectId = null;
+  if (normalizedType === 'PROJECT') {
+    projectId = parsedId;
+  } else if (normalizedType === 'DESIGN') {
+    const pRes = await pool.query(`SELECT project_id FROM public.design_versions WHERE design_id = $1`, [parsedId]);
+    projectId = pRes.rows[0] ? String(pRes.rows[0].project_id) : null;
+  } else if (normalizedType === 'QUOTATION') {
+    const pRes = await pool.query(`SELECT project_id FROM public.quotations WHERE quotation_id = $1`, [parsedId]);
+    projectId = pRes.rows[0] ? String(pRes.rows[0].project_id) : null;
+  } else if (normalizedType === 'INVOICE') {
+    const pRes = await pool.query(`SELECT project_id FROM public.invoices WHERE invoice_id = $1`, [parsedId]);
+    projectId = pRes.rows[0] ? String(pRes.rows[0].project_id) : null;
+  }
 
-  const linksRes = await pool.query(
-    `SELECT al.link_id, al.resource_type, al.project_id, al.design_id, al.quotation_id,
-            al.version_number, al.status, al.expires_at, al.created_at, al.used_at,
-            al.revoked_at, al.revoke_reason,
-            uc.full_name AS created_by_name,
-            ur.full_name AS revoked_by_name
-       FROM public.approval_links al
-       LEFT JOIN public.users uc ON uc.user_id = al.created_by
-       LEFT JOIN public.users ur ON ur.user_id = al.revoked_by
-      WHERE al.resource_type = $1
-        AND ${col} = $2
-      ORDER BY al.created_at DESC, al.link_id DESC`,
-    [normalizedType, parsedId]
-  );
+  let linksRes;
+  let decisionsRes;
 
-  const decCol = normalizedType === 'DESIGN' ? 'cad.design_id' : 'cad.quotation_id';
-  const decisionsRes = await pool.query(
-    `SELECT cad.decision_id, cad.link_id, cad.version_number, cad.decision,
-            cad.customer_comment, cad.submitted_at,
-            cda.acknowledgement_id, cda.acknowledged_at, cda.notes AS ack_notes,
-            ua.full_name AS acknowledged_by_name
-       FROM public.customer_approval_decisions cad
-       LEFT JOIN public.customer_decision_acknowledgements cda ON cda.decision_id = cad.decision_id
-       LEFT JOIN public.users ua ON ua.user_id = cda.acknowledged_by
-      WHERE cad.resource_type = $1
-        AND ${decCol} = $2
-      ORDER BY cad.submitted_at DESC, cad.decision_id DESC`,
-    [normalizedType, parsedId]
-  );
+  if (normalizedType === 'PROJECT') {
+    linksRes = await pool.query(
+      `SELECT al.link_id, al.resource_type, al.project_id, al.design_id, al.quotation_id,
+              al.version_number, al.status, al.expires_at, al.created_at, al.used_at,
+              al.revoked_at, al.revoke_reason,
+              uc.full_name AS created_by_name,
+              ur.full_name AS revoked_by_name
+         FROM public.approval_links al
+         LEFT JOIN public.users uc ON uc.user_id = al.created_by
+         LEFT JOIN public.users ur ON ur.user_id = al.revoked_by
+        WHERE al.project_id = $1
+          AND al.resource_type = 'PROJECT'
+        ORDER BY al.created_at DESC, al.link_id DESC`,
+      [parsedId]
+    );
+    decisionsRes = await pool.query(
+      `SELECT cad.decision_id, cad.link_id, cad.resource_type, cad.version_number, cad.decision,
+              cad.customer_comment, cad.submitted_at,
+              cda.acknowledgement_id, cda.acknowledged_at, cda.notes AS ack_notes,
+              ua.full_name AS acknowledged_by_name
+         FROM public.customer_approval_decisions cad
+         LEFT JOIN public.customer_decision_acknowledgements cda ON cda.decision_id = cad.decision_id
+         LEFT JOIN public.users ua ON ua.user_id = cda.acknowledged_by
+        WHERE cad.project_id = $1
+        ORDER BY cad.submitted_at DESC, cad.decision_id DESC`,
+      [parsedId]
+    );
+  } else {
+    const col =
+      normalizedType === 'DESIGN'
+        ? 'al.design_id'
+        : normalizedType === 'QUOTATION'
+          ? 'al.quotation_id'
+          : 'al.invoice_id';
+
+    const decCol =
+      normalizedType === 'DESIGN'
+        ? 'cad.design_id'
+        : normalizedType === 'QUOTATION'
+          ? 'cad.quotation_id'
+          : 'cad.invoice_id';
+
+    linksRes = await pool.query(
+      `SELECT al.link_id, al.resource_type, al.project_id, al.design_id, al.quotation_id,
+              al.version_number, al.status, al.expires_at, al.created_at, al.used_at,
+              al.revoked_at, al.revoke_reason,
+              uc.full_name AS created_by_name,
+              ur.full_name AS revoked_by_name
+         FROM public.approval_links al
+         LEFT JOIN public.users uc ON uc.user_id = al.created_by
+         LEFT JOIN public.users ur ON ur.user_id = al.revoked_by
+        WHERE (al.resource_type = $1 AND ${col} = $2)
+           OR ($3::BIGINT IS NOT NULL AND al.resource_type = 'PROJECT' AND al.project_id = $3::BIGINT)
+        ORDER BY al.created_at DESC, al.link_id DESC`,
+      [normalizedType, parsedId, projectId]
+    );
+
+    decisionsRes = await pool.query(
+      `SELECT cad.decision_id, cad.link_id, cad.resource_type, cad.version_number, cad.decision,
+              cad.customer_comment, cad.submitted_at,
+              cda.acknowledgement_id, cda.acknowledged_at, cda.notes AS ack_notes,
+              ua.full_name AS acknowledged_by_name
+         FROM public.customer_approval_decisions cad
+         LEFT JOIN public.customer_decision_acknowledgements cda ON cda.decision_id = cad.decision_id
+         LEFT JOIN public.users ua ON ua.user_id = cda.acknowledged_by
+        WHERE cad.resource_type = $1
+          AND ${decCol} = $2
+        ORDER BY cad.submitted_at DESC, cad.decision_id DESC`,
+      [normalizedType, parsedId]
+    );
+  }
 
   return {
     links: (linksRes.rows || []).map((r) => ({
       linkId: String(r.link_id),
+      resourceType: r.resource_type,
       versionNumber: Number(r.version_number),
       status: r.status,
       expiresAt: r.expires_at,
@@ -583,6 +893,7 @@ async function listApprovalLinksForResource({ userId, role, resourceType, resour
     decisions: (decisionsRes.rows || []).map((d) => ({
       decisionId: String(d.decision_id),
       linkId: String(d.link_id),
+      resourceType: d.resource_type,
       versionNumber: Number(d.version_number),
       decision: d.decision,
       customerComment: d.customer_comment || null,

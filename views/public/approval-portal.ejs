@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Customer Review &amp; Approval — Sign Board Lanka</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; padding: 24px 16px 48px; line-height: 1.5; }
+    .container { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .card { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; }
+    .hero { background: #0f172a; color: #ffffff; padding: 22px 24px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+    .hero h1 { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .hero .sub { font-size: 13px; color: #cbd5e1; }
+    .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 14px 24px; font-size: 13px; }
+    .meta label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-weight: 600; }
+    .jump-nav { display: flex; gap: 10px; flex-wrap: wrap; padding: 12px 24px; background: #ffffff; border-top: 1px solid #e2e8f0; }
+    .jump-link { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; text-decoration: none; border: 1px solid #cbd5e1; color: #0f172a; background: #f8fafc; }
+    .jump-link:hover { background: #e2e8f0; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+    .dot-pending { background: #f59e0b; }
+    .dot-done { background: #16a34a; }
+    .section-head { padding: 16px 24px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .section-head h2 { font-size: 17px; font-weight: 700; }
+    .section-body { padding: 20px 24px; }
+    .badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .badge-slate { background: #e2e8f0; color: #0f172a; }
+    .badge-green { background: #dcfce7; color: #166534; }
+    .badge-amber { background: #fef3c7; color: #92400e; }
+    .badge-red { background: #fee2e2; color: #991b1b; }
+    .success-banner { background: #f0fdf4; border: 1px solid #86efac; color: #166534; padding: 14px 18px; border-radius: 6px; font-size: 14px; font-weight: 600; }
+    .error-banner { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 4px; font-size: 13px; margin-bottom: 14px; }
+    .preview { border: 1px solid #cbd5e1; border-radius: 4px; padding: 16px; text-align: center; background: #f8fafc; margin-bottom: 16px; }
+    .preview img { max-width: 100%; height: auto; border: 1px solid #e2e8f0; }
+    .preview iframe { width: 100%; height: 480px; border: 1px solid #e2e8f0; background: #fff; }
+    .file-link { display: inline-block; margin-top: 10px; font-size: 13px; color: #1d4ed8; text-decoration: underline; }
+    .notes { background: #f8fafc; border-left: 3px solid #0f172a; padding: 10px 14px; font-size: 13px; margin-bottom: 16px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 9px 8px; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals { max-width: 340px; margin-left: auto; margin-bottom: 16px; font-size: 14px; }
+    .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+    .totals .grand { font-weight: 700; font-size: 16px; border-top: 2px solid #0f172a; padding-top: 8px; margin-top: 4px; }
+    .inv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .inv-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px; }
+    .inv-box label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 600; margin-bottom: 2px; }
+    .inv-box span { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .form-box { border-top: 1px solid #e2e8f0; padding-top: 16px; margin-top: 10px; }
+    .form-box h3 { font-size: 15px; margin-bottom: 10px; }
+    .choices { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .choice { flex: 1; min-width: 150px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 9px 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 600; }
+    textarea { width: 100%; min-height: 84px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-family: inherit; font-size: 14px; margin-bottom: 10px; }
+    button { background: #0f172a; color: #ffffff; border: none; border-radius: 4px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1e293b; }
+    .submitted-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 12px 14px; font-size: 13px; color: #14532d; margin-top: 12px; }
+    .submitted-box strong { text-transform: uppercase; }
+    .notice { margin-top: 10px; font-size: 12px; color: #64748b; }
+    .footer-note { text-align: center; font-size: 12px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <main class="container">
+
+    <section class="card">
+      <header class="hero">
+        <div>
+          <div style="margin-bottom:8px;"><img src="/images/sbl-logo.png" alt="Sign Board Lanka" style="height:36px;width:auto;object-fit:contain;"></div>
+          <div class="sub">Sign Board Lanka — Customer Review &amp; Approval Portal</div>
+          <h1><%= approval.projectName %></h1>
+        </div>
+        <span class="badge badge-slate">All Documents</span>
+      </header>
+      <div class="meta">
+        <div><label>Project Code</label><span><%= approval.projectCode %></span></div>
+        <div><label>Customer</label><span><%= approval.customerName %></span></div>
+        <div><label>Link Expires</label><span><%= formatDate(approval.expiresAt) %></span></div>
+      </div>
+      <nav class="jump-nav">
+        <% if (approval.design) { %>
+          <a class="jump-link" href="#section-design">
+            <span class="dot <%= approval.design.submittedDecision ? 'dot-done' : 'dot-pending' %>"></span>
+            Design (v<%= approval.design.versionNumber %>)
+          </a>
+        <% } %>
+        <% if (approval.quotation) { %>
+          <a class="jump-link" href="#section-quotation">
+            <span class="dot <%= (approval.quotation.submittedDecision || approval.quotation.quotationStatus === 'ACCEPTED') ? 'dot-done' : 'dot-pending' %>"></span>
+            Quotation (<%= approval.quotation.quotationNumber %>)
+          </a>
+        <% } %>
+        <% if (approval.invoice) { %>
+          <a class="jump-link" href="#section-invoice">
+            <span class="dot <%= approval.invoice.submittedDecision ? 'dot-done' : 'dot-pending' %>"></span>
+            Invoice (<%= approval.invoice.invoiceNumber %>)
+          </a>
+        <% } %>
+      </nav>
+    </section>
+
+    <% if (submittedTarget) { %>
+      <div class="success-banner">
+        Thank you! Your decision for the <strong><%= submittedTarget %></strong> has been recorded securely. You may continue reviewing the remaining documents below.
+      </div>
+    <% } %>
+
+    <!-- ==================== 1. DESIGN ==================== -->
+    <% if (approval.design) { %>
+      <section class="card" id="section-design">
+        <div class="section-head">
+          <h2>1. Design Approval (v<%= approval.design.versionNumber %>)</h2>
+          <% if (approval.design.submittedDecision) { %>
+            <span class="badge badge-green">Submitted: <%= approval.design.submittedDecision.decision %></span>
+          <% } else { %>
+            <span class="badge badge-amber">Awaiting Your Review</span>
+          <% } %>
+        </div>
+        <div class="section-body">
+          <% if (approval.design.designNotes) { %>
+            <div class="notes"><strong>Design Notes:</strong><br><%= approval.design.designNotes %></div>
+          <% } %>
+
+          <div class="preview">
+            <% if (approval.design.isImage) { %>
+              <img src="/approve/<%= encodeURIComponent(token) %>/design-file" alt="Design Preview">
+            <% } else if (approval.design.isPdf) { %>
+              <iframe src="/approve/<%= encodeURIComponent(token) %>/design-file" title="Design PDF Preview"></iframe>
+            <% } else { %>
+              <p>This design file (<%= approval.design.originalFilename || 'artwork' %>) cannot be previewed inline.</p>
+            <% } %>
+            <div>
+              <a class="file-link" href="/approve/<%= encodeURIComponent(token) %>/design-file" target="_blank" rel="noopener noreferrer">Open / Download Design File</a>
+            </div>
+          </div>
+
+          <% if (approval.design.submittedDecision) { %>
+            <div class="submitted-box">
+              Decision recorded: <strong><%= approval.design.submittedDecision.decision %></strong>
+              on <%= formatDateTime(approval.design.submittedDecision.submittedAt) %>
+              (Ref #<%= approval.design.submittedDecision.decisionId %>).
+              <% if (approval.design.submittedDecision.customerComment) { %>
+                <div style="margin-top:6px;">Comment: <%= approval.design.submittedDecision.customerComment %></div>
+              <% } %>
+            </div>
+          <% } else if (approval.design.canDecide) { %>
+            <% if (formError && errorTarget === 'DESIGN') { %>
+              <div class="error-banner"><%= formError %></div>
+            <% } %>
+            <form class="form-box" method="POST" action="/approve/<%= encodeURIComponent(token) %>/decision">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="targetResourceType" value="DESIGN">
+              <h3>Submit Design Decision</h3>
+              <div class="choices">
+                <label class="choice">
+                  <input type="radio" name="decision" value="APPROVE" <%= (errorTarget === 'DESIGN' && selectedDecision === 'APPROVE') ? 'checked' : '' %> required>
+                  Approve Design
+                </label>
+                <label class="choice">
+                  <input type="radio" name="decision" value="REQUEST_REVISION" <%= (errorTarget === 'DESIGN' && selectedDecision === 'REQUEST_REVISION') ? 'checked' : '' %>>
+                  Request Revision
+                </label>
+                <label class="choice">
+                  <input type="radio" name="decision" value="REJECT" <%= (errorTarget === 'DESIGN' && selectedDecision === 'REJECT') ? 'checked' : '' %>>
+                  Reject Design
+                </label>
+              </div>
+              <label for="design-comment" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Comments (required for Reject or Request Revision)</label>
+              <textarea id="design-comment" name="comment" maxlength="2000" placeholder="Enter your feedback or approval remarks..."><%= errorTarget === 'DESIGN' ? comment : '' %></textarea>
+              <button type="submit">Submit Design Decision</button>
+            </form>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+
+    <!-- ==================== 2. QUOTATION ==================== -->
+    <% if (approval.quotation) { %>
+      <section class="card" id="section-quotation">
+        <div class="section-head">
+          <h2>2. Quotation — <%= approval.quotation.quotationNumber %> (v<%= approval.quotation.versionNumber %>)</h2>
+          <% if (approval.quotation.submittedDecision) { %>
+            <span class="badge badge-green">Submitted: <%= approval.quotation.submittedDecision.decision %></span>
+          <% } else if (approval.quotation.quotationStatus === 'ACCEPTED') { %>
+            <span class="badge badge-green">Accepted</span>
+          <% } else { %>
+            <span class="badge badge-amber">Awaiting Your Review</span>
+          <% } %>
+        </div>
+        <div class="section-body">
+          <div class="inv-grid">
+            <div class="inv-box"><label>Quotation Date</label><span><%= formatDate(approval.quotation.quotationDate) %></span></div>
+            <div class="inv-box"><label>Valid Until</label><span><%= formatDate(approval.quotation.validUntil) %></span></div>
+            <div class="inv-box"><label>Status</label><span><%= approval.quotation.quotationStatus %></span></div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th class="num">Qty</th>
+                <th class="num">Unit Price</th>
+                <th class="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% approval.quotation.items.forEach(function(item) { %>
+                <tr>
+                  <td>
+                    <strong><%= item.itemName %></strong>
+                    <% if (item.description) { %><div style="color:#475569;font-size:12px;"><%= item.description %></div><% } %>
+                  </td>
+                  <td class="num"><%= item.quantity %></td>
+                  <td class="num"><%= item.unitPriceFormatted %></td>
+                  <td class="num"><%= item.totalPriceFormatted %></td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+
+          <div class="totals">
+            <div><span>Subtotal</span><span><%= approval.quotation.subtotalFormatted %></span></div>
+            <% if (approval.quotation.taxEnabled) { %>
+              <div><span><%= approval.quotation.taxName || 'Tax' %><% if (approval.quotation.taxRateFormatted) { %> (<%= approval.quotation.taxRateFormatted %>%)<% } %></span><span><%= approval.quotation.taxAmountFormatted %></span></div>
+            <% } %>
+            <div class="grand"><span>Total</span><span><%= approval.quotation.totalAmountFormatted %></span></div>
+          </div>
+
+          <% if (approval.quotation.quotationNotes) { %>
+            <div class="notes"><strong>Quotation Notes:</strong><br><%= approval.quotation.quotationNotes %></div>
+          <% } %>
+
+          <% if (approval.quotation.submittedDecision) { %>
+            <div class="submitted-box">
+              Decision recorded: <strong><%= approval.quotation.submittedDecision.decision %></strong>
+              on <%= formatDateTime(approval.quotation.submittedDecision.submittedAt) %>
+              (Ref #<%= approval.quotation.submittedDecision.decisionId %>).
+              <% if (approval.quotation.submittedDecision.customerComment) { %>
+                <div style="margin-top:6px;">Comment: <%= approval.quotation.submittedDecision.customerComment %></div>
+              <% } %>
+            </div>
+          <% } else if (approval.quotation.canDecide) { %>
+            <% if (formError && errorTarget === 'QUOTATION') { %>
+              <div class="error-banner"><%= formError %></div>
+            <% } %>
+            <form class="form-box" method="POST" action="/approve/<%= encodeURIComponent(token) %>/decision">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="targetResourceType" value="QUOTATION">
+              <h3>Submit Quotation Decision</h3>
+              <div class="choices">
+                <label class="choice">
+                  <input type="radio" name="decision" value="ACCEPT" <%= (errorTarget === 'QUOTATION' && selectedDecision === 'ACCEPT') ? 'checked' : '' %> required>
+                  Accept Quotation
+                </label>
+                <label class="choice">
+                  <input type="radio" name="decision" value="REQUEST_REVISION" <%= (errorTarget === 'QUOTATION' && selectedDecision === 'REQUEST_REVISION') ? 'checked' : '' %>>
+                  Request Revision
+                </label>
+                <label class="choice">
+                  <input type="radio" name="decision" value="REJECT" <%= (errorTarget === 'QUOTATION' && selectedDecision === 'REJECT') ? 'checked' : '' %>>
+                  Reject Quotation
+                </label>
+              </div>
+              <label for="quotation-comment" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Comments (required for Reject or Request Revision)</label>
+              <textarea id="quotation-comment" name="comment" maxlength="2000" placeholder="Enter your feedback or acceptance remarks..."><%= errorTarget === 'QUOTATION' ? comment : '' %></textarea>
+              <button type="submit">Submit Quotation Decision</button>
+            </form>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+
+    <!-- ==================== 3. INVOICE ==================== -->
+    <% if (approval.invoice) { %>
+      <section class="card" id="section-invoice">
+        <div class="section-head">
+          <h2>3. Final Invoice — <%= approval.invoice.invoiceNumber %></h2>
+          <% if (approval.invoice.submittedDecision) { %>
+            <span class="badge badge-green">Submitted: <%= approval.invoice.submittedDecision.decision %></span>
+          <% } else { %>
+            <span class="badge badge-amber">Awaiting Your Review</span>
+          <% } %>
+        </div>
+        <div class="section-body">
+          <div class="inv-grid">
+            <div class="inv-box"><label>Invoice Number</label><span><%= approval.invoice.invoiceNumber %></span></div>
+            <div class="inv-box"><label>Issue Date</label><span><%= formatDate(approval.invoice.invoiceDate) %></span></div>
+            <div class="inv-box"><label>Invoice Total</label><span><%= approval.invoice.totalAmountFormatted %></span></div>
+            <div class="inv-box"><label>Advance Paid</label><span><%= approval.invoice.advancePaidFormatted %></span></div>
+            <div class="inv-box"><label>Total Paid</label><span><%= approval.invoice.effectiveTotalPaidFormatted %></span></div>
+            <div class="inv-box"><label>Balance Due</label><span><%= approval.invoice.balanceAmountFormatted %></span></div>
+          </div>
+
+          <div class="totals">
+            <div><span>Subtotal</span><span><%= approval.invoice.subtotalFormatted %></span></div>
+            <% if (approval.invoice.taxEnabled) { %>
+              <div><span><%= approval.invoice.taxName || 'Tax' %><% if (approval.invoice.taxRateFormatted) { %> (<%= approval.invoice.taxRateFormatted %>%)<% } %></span><span><%= approval.invoice.taxAmountFormatted %></span></div>
+            <% } %>
+            <div class="grand"><span>Balance Due</span><span><%= approval.invoice.balanceAmountFormatted %></span></div>
+          </div>
+
+          <% if (approval.invoice.submittedDecision) { %>
+            <div class="submitted-box">
+              Decision recorded: <strong><%= approval.invoice.submittedDecision.decision %></strong>
+              on <%= formatDateTime(approval.invoice.submittedDecision.submittedAt) %>
+              (Ref #<%= approval.invoice.submittedDecision.decisionId %>).
+              <% if (approval.invoice.submittedDecision.customerComment) { %>
+                <div style="margin-top:6px;">Comment: <%= approval.invoice.submittedDecision.customerComment %></div>
+              <% } %>
+            </div>
+          <% } else if (approval.invoice.canDecide) { %>
+            <% if (formError && errorTarget === 'INVOICE') { %>
+              <div class="error-banner"><%= formError %></div>
+            <% } %>
+            <form class="form-box" method="POST" action="/approve/<%= encodeURIComponent(token) %>/decision">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <input type="hidden" name="targetResourceType" value="INVOICE">
+              <h3>Submit Invoice Decision</h3>
+              <div class="choices">
+                <label class="choice">
+                  <input type="radio" name="decision" value="APPROVE" <%= (errorTarget === 'INVOICE' && selectedDecision === 'APPROVE') ? 'checked' : '' %> required>
+                  Approve Invoice
+                </label>
+                <label class="choice">
+                  <input type="radio" name="decision" value="REQUEST_REVISION" <%= (errorTarget === 'INVOICE' && selectedDecision === 'REQUEST_REVISION') ? 'checked' : '' %>>
+                  Request Revision
+                </label>
+                <label class="choice">
+                  <input type="radio" name="decision" value="REJECT" <%= (errorTarget === 'INVOICE' && selectedDecision === 'REJECT') ? 'checked' : '' %>>
+                  Reject Invoice
+                </label>
+              </div>
+              <label for="invoice-comment" style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Comments (required for Reject or Request Revision)</label>
+              <textarea id="invoice-comment" name="comment" maxlength="2000" placeholder="Enter your feedback or approval remarks..."><%= errorTarget === 'INVOICE' ? comment : '' %></textarea>
+              <button type="submit">Submit Invoice Decision</button>
+            </form>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+
+    <p class="footer-note">
+      This link expires on <%= formatDate(approval.expiresAt) %>. Each decision is recorded immutably and reviewed by Sign Board Lanka.
+    </p>
+  </main>
+</body>
+</html>
