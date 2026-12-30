@@ -155,11 +155,20 @@ async function listEligibleProjectsForQc({ userId, role } = {}) {
   }
 
   const { rows } = await db.query(
-    `SELECT p.project_id, p.project_code, p.project_name, ps.stage_order, ps.stage_name
+    `SELECT p.project_id, p.project_code, p.project_name, ps.stage_order, ps.stage_name,
+            EXISTS (
+              SELECT 1 FROM public.quality_checks qc
+              WHERE qc.project_id = p.project_id AND qc.result = 'FAIL'
+            ) AND NOT EXISTS (
+              SELECT 1 FROM public.quality_checks qc2
+              WHERE qc2.project_id = p.project_id AND qc2.result = 'PASS'
+            ) AS needs_reinspection
        FROM public.projects p
        JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
       WHERE ${conditions.join(' AND ')}
-      ORDER BY p.project_code ASC`,
+      ORDER BY
+        (CASE WHEN ps.stage_order = 6 THEN 0 ELSE 1 END),
+        p.project_code ASC`,
     params
   );
 
@@ -169,6 +178,8 @@ async function listEligibleProjectsForQc({ userId, role } = {}) {
     projectName: r.project_name,
     stageOrder: Number(r.stage_order),
     stageName: r.stage_name,
+    isStageSix: Number(r.stage_order) === 6,
+    needsReinspection: Boolean(r.needs_reinspection),
   }));
 }
 
@@ -224,9 +235,15 @@ async function listQualityChecks({ userId, role, search = '', result = '', page 
 
   const dataParams = [...params, parsedPageSize, (parsedPage - 1) * parsedPageSize];
   const { rows } = await db.query(
-    `SELECT qc.quality_check_id, qc.project_id, p.project_code, p.project_name,
+    `SELECT qc.quality_check_id, qc.project_id, p.project_code, p.project_name, p.project_status,
             ps.stage_order, ps.stage_name, qc.result, qc.remarks, qc.check_date,
-            u.full_name AS inspector_name
+            u.full_name AS inspector_name,
+            EXISTS (
+              SELECT 1 FROM public.quality_checks qc2
+              WHERE qc2.project_id = qc.project_id
+                AND qc2.result = 'PASS'
+                AND (qc2.check_date > qc.check_date OR (qc2.check_date = qc.check_date AND qc2.quality_check_id > qc.quality_check_id))
+            ) AS resolved_by_pass
        ${fromClause}
        ${whereClause}
       ORDER BY qc.check_date DESC, qc.quality_check_id DESC
@@ -240,12 +257,14 @@ async function listQualityChecks({ userId, role, search = '', result = '', page 
       projectId: Number(r.project_id),
       projectCode: r.project_code,
       projectName: r.project_name,
+      projectStatus: r.project_status,
       stageOrder: Number(r.stage_order),
       stageName: r.stage_name,
       result: r.result,
       remarks: r.remarks || null,
       checkDate: r.check_date,
       inspectorName: r.inspector_name,
+      needsReinspection: r.result === 'FAIL' && !r.resolved_by_pass && r.project_status === 'ACTIVE',
     })),
     filters: { search: cleanSearch, result: cleanResult },
     pagination: { page: parsedPage, pageSize: parsedPageSize, totalCount, totalPages },

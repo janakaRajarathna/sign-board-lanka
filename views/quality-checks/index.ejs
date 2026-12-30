@@ -37,13 +37,23 @@
 
 <div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
 
-  <!-- PAGE HEADER -->
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
-    <div>
-      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quality Audit &amp; Installation</h1>
-      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
-        Record inspection results (PASS / FAIL) and review the quality check log for <%= user && user.role === 'PROJECT_MANAGER' ? 'your assigned projects' : 'all projects' %>.
-      </p>
+  <!-- PAGE HEADER & TABS -->
+  <div class="flex flex-col gap-space-sm">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+      <div>
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quality Audit &amp; Installation</h1>
+        <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+          Record inspection results (PASS / FAIL) and review the quality check log for <%= user && user.role === 'PROJECT_MANAGER' ? 'your assigned projects' : 'all projects' %>.
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 border-b border-outline-variant/30 pb-2">
+      <a href="/quality-checks" aria-current="page" class="px-3 py-1.5 font-label-sm uppercase bg-primary-container text-on-primary-container font-semibold">
+        Quality Checks
+      </a>
+      <a href="/installations" class="px-3 py-1.5 font-label-sm uppercase bg-surface-container-high hover:bg-surface-container-highest text-on-surface">
+        Installations
+      </a>
     </div>
   </div>
 
@@ -73,11 +83,14 @@
             <select id="qc-project-id" name="projectId" required class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface font-code-tabular focus:outline-none focus:border-primary">
               <option value="">Select active project...</option>
               <% eligible.forEach(function(p) { %>
-                <option value="<%= p.projectId %>" <%= String(fValues.projectId || '') === String(p.projectId) ? 'selected' : '' %>>
-                  <%= p.projectCode %> | <%= p.projectName %> (Stg <%= p.stageOrder %>)
+                <option value="<%= p.projectId %>" data-stage-order="<%= p.stageOrder %>" <%= String(fValues.projectId || '') === String(p.projectId) ? 'selected' : '' %>>
+                  <%= p.projectCode %> | <%= p.projectName %> (Stg <%= p.stageOrder %><%= p.needsReinspection ? ' · Re-inspection' : '' %>)
                 </option>
               <% }); %>
             </select>
+            <p id="qc-stage-warning" class="hidden font-body-sm text-[11px] text-warning">
+              Note: This project is not currently in Stage 6 (PRODUCTION_AND_QUALITY). Confirm you intend to log an inspection now.
+            </p>
             <% if (fErrors.projectId) { %>
               <p class="font-body-sm text-label-sm text-error"><%= fErrors.projectId %></p>
             <% } %>
@@ -172,6 +185,7 @@
               <th class="px-space-md py-2.5">Findings &amp; Checklist</th>
               <th class="px-space-md py-2.5">Inspector</th>
               <th class="px-space-md py-2.5">Date</th>
+              <th class="px-space-md py-2.5 text-right">Action</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-outline-variant/20">
@@ -194,6 +208,19 @@
               <td class="px-space-md py-3 text-on-surface whitespace-pre-line max-w-md"><%= qc.remarks || '—' %></td>
               <td class="px-space-md py-3 whitespace-nowrap text-on-surface-variant"><%= qc.inspectorName %></td>
               <td class="px-space-md py-3 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDateTime(qc.checkDate) %></td>
+              <td class="px-space-md py-3 whitespace-nowrap text-right">
+                <% if (qc.needsReinspection) { %>
+                  <a href="/quality-checks?projectId=<%= encodeURIComponent(qc.projectId) %>#qc-project-id" class="px-2.5 py-1 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm uppercase">
+                    Re-inspect
+                  </a>
+                <% } else if (isPass) { %>
+                  <a href="/installations" class="px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase">
+                    Installations
+                  </a>
+                <% } else { %>
+                  <span class="text-on-surface-variant font-label-sm uppercase">Resolved</span>
+                <% } %>
+              </td>
             </tr>
             <% }); %>
           </tbody>
@@ -216,5 +243,24 @@
   </div>
 
 </div>
+
+<script>
+(function() {
+  var sel = document.getElementById('qc-project-id');
+  var warn = document.getElementById('qc-stage-warning');
+  if (!sel || !warn) return;
+  function updateStageWarning() {
+    var opt = sel.options[sel.selectedIndex];
+    var stg = opt ? opt.getAttribute('data-stage-order') : '';
+    if (sel.value && stg && stg !== '6') {
+      warn.classList.remove('hidden');
+    } else {
+      warn.classList.add('hidden');
+    }
+  }
+  sel.addEventListener('change', updateStageWarning);
+  updateStageWarning();
+})();
+</script>
 
 <%- include('../partials/project-shell-end') %>

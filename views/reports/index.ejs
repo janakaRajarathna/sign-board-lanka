@@ -1,0 +1,273 @@
+<%
+  var rep = report || {};
+  var tab = rep.tab || 'projects';
+  var filters = rep.filters || { search: '', fromDate: '', toDate: '', projectId: '' };
+  var rows = Array.isArray(rep.rows) ? rep.rows : [];
+  var projectsList = Array.isArray(rep.projectsList) ? rep.projectsList : [];
+  var isOwner = user && user.role === 'OWNER';
+
+  var TABS = [
+    { key: 'projects', label: 'Projects' },
+    { key: 'quality', label: 'Quality Checks' },
+    { key: 'installations', label: 'Installations' },
+    { key: 'feedback', label: 'Feedback' },
+    { key: 'history', label: 'Unified History' },
+  ];
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ' ' + dt.toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+
+  function buildUrl(overrides) {
+    var q = {
+      tab: tab,
+      search: filters.search || '',
+      fromDate: filters.fromDate || '',
+      toDate: filters.toDate || '',
+      projectId: filters.projectId || '',
+    };
+    Object.assign(q, overrides);
+    var parts = [];
+    Object.keys(q).forEach(function(k) {
+      if (q[k] !== '' && q[k] !== null && q[k] !== undefined) {
+        parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(q[k]));
+      }
+    });
+    return '/reports' + (parts.length ? '?' + parts.join('&') : '');
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Reports & History' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'reports-and-history' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- HEADER & TABS -->
+  <div class="flex flex-col gap-space-sm">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+      <div>
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Reports &amp; Unified History</h1>
+        <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+          Operational reports and cross-module project audit timeline for <%= isOwner ? 'all projects' : 'your assigned projects' %>.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <% if (isOwner) { %>
+          <a href="/financial-reports" class="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase">Financial Reports</a>
+        <% } %>
+        <a href="<%= buildUrl({ export: 'csv' }) %>" class="px-3 py-1.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm uppercase">
+          Export CSV
+        </a>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 border-b border-outline-variant/30 pb-2">
+      <% TABS.forEach(function(t) { %>
+        <a
+          href="<%= buildUrl({ tab: t.key, export: '' }) %>"
+          <% if (tab === t.key) { %>aria-current="page"<% } %>
+          class="px-3 py-1.5 font-label-sm uppercase <%= tab === t.key ? 'bg-primary-container text-on-primary-container font-semibold' : 'bg-surface-container-high hover:bg-surface-container-highest text-on-surface' %>"
+        >
+          <%= t.label %>
+        </a>
+      <% }); %>
+    </div>
+  </div>
+
+  <!-- FILTERS -->
+  <form method="GET" action="/reports" class="flex flex-wrap gap-space-sm items-end bg-surface-container-low border border-outline-variant/30 p-space-sm">
+    <input type="hidden" name="tab" value="<%= tab %>">
+    <div class="flex-1 min-w-[200px]">
+      <label class="block font-label-sm uppercase text-on-surface-variant mb-1">Search</label>
+      <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search project, customer, module, or text..." class="w-full h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+    </div>
+    <% if (tab === 'history') { %>
+      <div class="min-w-[200px]">
+        <label class="block font-label-sm uppercase text-on-surface-variant mb-1">Project</label>
+        <select name="projectId" class="w-full h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+          <option value="">All Projects</option>
+          <% projectsList.forEach(function(p) { %>
+            <option value="<%= p.projectId %>" <%= String(filters.projectId || '') === String(p.projectId) ? 'selected' : '' %>><%= p.projectCode %> — <%= p.projectName %></option>
+          <% }); %>
+        </select>
+      </div>
+    <% } %>
+    <div>
+      <label class="block font-label-sm uppercase text-on-surface-variant mb-1">From</label>
+      <input type="date" name="fromDate" value="<%= filters.fromDate || '' %>" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-code-tabular">
+    </div>
+    <div>
+      <label class="block font-label-sm uppercase text-on-surface-variant mb-1">To</label>
+      <input type="date" name="toDate" value="<%= filters.toDate || '' %>" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-code-tabular">
+    </div>
+    <button type="submit" class="h-9 px-4 bg-primary-container text-on-primary-container font-label-sm uppercase cursor-pointer">Apply</button>
+    <a href="<%= buildUrl({ search: '', fromDate: '', toDate: '', projectId: '', export: '' }) %>" class="h-9 px-3 inline-flex items-center bg-surface-container-high text-on-surface font-label-sm uppercase">Clear</a>
+  </form>
+
+  <!-- REPORT TABLE -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface uppercase tracking-wider">
+        <%= (TABS.find(function(t){ return t.key === tab; }) || {}).label || 'Report' %>
+      </h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= rows.length %> record<%= rows.length === 1 ? '' : 's' %></span>
+    </div>
+
+    <% if (rows.length === 0) { %>
+      <div class="p-space-lg text-center text-on-surface-variant font-body-sm">No matching records found.</div>
+    <% } else if (tab === 'projects') { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm uppercase text-on-surface-variant">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Customer</th>
+              <th class="px-space-md py-2.5">Stage</th>
+              <th class="px-space-md py-2.5">Status</th>
+              <th class="px-space-md py-2.5">Assigned PM</th>
+              <th class="px-space-md py-2.5">Created</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-surface-container/40">
+              <td class="px-space-md py-2.5 whitespace-nowrap">
+                <a href="/projects/<%= r.project_id %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= r.project_code %></a>
+                <div class="text-on-surface"><%= r.project_name %></div>
+              </td>
+              <td class="px-space-md py-2.5 whitespace-nowrap"><%= r.customer_name %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular text-label-sm">Stg <%= r.stage_order %>: <%= r.stage_name %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-label-sm uppercase"><%= r.project_status %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap text-on-surface-variant"><%= r.pm_names || 'Unassigned' %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDateTime(r.created_at) %></td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else if (tab === 'quality') { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm uppercase text-on-surface-variant">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Stage</th>
+              <th class="px-space-md py-2.5">Result</th>
+              <th class="px-space-md py-2.5">Remarks</th>
+              <th class="px-space-md py-2.5">Inspector</th>
+              <th class="px-space-md py-2.5">Date</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-surface-container/40">
+              <td class="px-space-md py-2.5 whitespace-nowrap">
+                <a href="/projects/<%= r.project_id %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= r.project_code %></a>
+                <div class="text-on-surface"><%= r.project_name %></div>
+              </td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular text-label-sm">Stg <%= r.stage_order %>: <%= r.stage_name %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-label-sm uppercase"><%= r.result %></td>
+              <td class="px-space-md py-2.5 max-w-md whitespace-pre-line"><%= r.remarks || '—' %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap text-on-surface-variant"><%= r.inspector_name %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDateTime(r.check_date) %></td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else if (tab === 'installations') { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm uppercase text-on-surface-variant">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Status</th>
+              <th class="px-space-md py-2.5">Scheduled</th>
+              <th class="px-space-md py-2.5">Team</th>
+              <th class="px-space-md py-2.5">Verified By</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-surface-container/40">
+              <td class="px-space-md py-2.5 whitespace-nowrap">
+                <a href="/projects/<%= r.project_id %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= r.project_code %></a>
+                <div class="text-on-surface"><%= r.project_name %></div>
+              </td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-label-sm uppercase"><%= r.verified_by_name ? 'VERIFIED' : r.installation_status %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDateTime(r.installation_date) %></td>
+              <td class="px-space-md py-2.5 max-w-xs"><%= r.team_details || '—' %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap text-on-surface-variant"><%= r.verified_by_name || '—' %></td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else if (tab === 'feedback') { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm uppercase text-on-surface-variant">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Customer</th>
+              <th class="px-space-md py-2.5">Rating</th>
+              <th class="px-space-md py-2.5">Comments</th>
+              <th class="px-space-md py-2.5">Date</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% rows.forEach(function(r) { %>
+            <tr class="hover:bg-surface-container/40">
+              <td class="px-space-md py-2.5 whitespace-nowrap">
+                <a href="/projects/<%= r.project_id %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= r.project_code %></a>
+                <div class="text-on-surface"><%= r.project_name %></div>
+              </td>
+              <td class="px-space-md py-2.5 whitespace-nowrap"><%= r.customer_name %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular font-bold"><%= r.rating %> / 5</td>
+              <td class="px-space-md py-2.5 max-w-md whitespace-pre-line"><%= r.comments || '—' %></td>
+              <td class="px-space-md py-2.5 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDateTime(r.feedback_date) %></td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="divide-y divide-outline-variant/20">
+        <% rows.forEach(function(r) { %>
+        <div class="px-space-md py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="space-y-1 font-body-sm">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-label-sm uppercase"><%= r.module %></span>
+              <span class="px-2 py-0.5 bg-primary-container text-on-primary-container font-label-sm uppercase"><%= r.action %></span>
+              <a href="/projects/<%= r.project_id %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= r.project_code %></a>
+              <span class="text-on-surface-variant">by <%= r.actor_name %></span>
+            </div>
+            <% if (r.details) { %>
+              <p class="text-on-surface whitespace-pre-line"><%= r.details %></p>
+            <% } %>
+          </div>
+          <div class="font-code-tabular text-label-sm text-on-surface-variant shrink-0">
+            <%= fmtDateTime(r.event_at) %>
+          </div>
+        </div>
+        <% }); %>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<%- include('../partials/project-shell-end') %>

@@ -1,0 +1,404 @@
+<%
+  var d = data || {};
+  var installations = Array.isArray(d.installations) ? d.installations : [];
+  var pagination = d.pagination || { page: 1, pageSize: 15, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', status: '' };
+  var eligible = typeof eligibleProjects !== 'undefined' && Array.isArray(eligibleProjects) ? eligibleProjects : [];
+  var errMsg = typeof installationError !== 'undefined' ? installationError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var isOwner = user && user.role === 'OWNER';
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+
+  function statusBadge(status, isVerified) {
+    if (status === 'COMPLETED' && isVerified) return 'bg-secondary-container text-on-secondary-container border-secondary/30';
+    if (status === 'COMPLETED') return 'bg-primary-container text-on-primary-container border-primary/30';
+    if (status === 'CANCELLED') return 'bg-error-container text-on-error-container border-error/30';
+    return 'bg-surface-container-high text-on-surface border-outline-variant/40';
+  }
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ' ' + dt.toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+
+  function toColomboDateTimeLocal(val) {
+    if (!val) return '';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return '';
+      var parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Colombo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(dt);
+      var map = {};
+      parts.forEach(function(p) { map[p.type] = p.value; });
+      var hh = map.hour === '24' ? '00' : map.hour;
+      return map.year + '-' + map.month + '-' + map.day + 'T' + hh + ':' + map.minute;
+    } catch (e) {
+      return '';
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Installation Management' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'quality-and-installation' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- PAGE HEADER & TABS -->
+  <div class="flex flex-col gap-space-sm">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+      <div>
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quality Audit &amp; Installation</h1>
+        <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+          Schedule installations (QC PASS required), mark completed, cancel with reason, and record Owner verification for <%= isOwner ? 'all projects' : 'your assigned projects' %>.
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 border-b border-outline-variant/30 pb-2">
+      <a href="/quality-checks" class="px-3 py-1.5 font-label-sm uppercase bg-surface-container-high hover:bg-surface-container-highest text-on-surface">
+        Quality Checks
+      </a>
+      <a href="/installations" aria-current="page" class="px-3 py-1.5 font-label-sm uppercase bg-primary-container text-on-primary-container font-semibold">
+        Installations
+      </a>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+  <div class="bg-secondary-container/40 border border-secondary/30 px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
+    <%= flash %>
+  </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+  <div class="bg-error-container border border-error/40 px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container">
+    <%= errMsg %>
+  </div>
+  <% } %>
+
+  <!-- SCHEDULE INSTALLATION FORM -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">Schedule New Installation</h2>
+    <% if (eligible.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">
+        No active projects with a <strong>PASS</strong> Quality Check are currently available for installation scheduling.
+      </p>
+    <% } else { %>
+      <form method="POST" action="/installations" class="space-y-space-md">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+          <div class="space-y-1">
+            <label for="inst-project-id" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Project (QC PASS Required) <span class="text-error">*</span></label>
+            <select id="inst-project-id" name="projectId" required class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface font-code-tabular focus:outline-none focus:border-primary">
+              <option value="">Select eligible project...</option>
+              <% eligible.forEach(function(p) { %>
+                <option value="<%= p.projectId %>" <%= String(fValues.projectId || '') === String(p.projectId) ? 'selected' : '' %>>
+                  <%= p.projectCode %> | <%= p.projectName %> (Stg <%= p.stageOrder %>)
+                </option>
+              <% }); %>
+            </select>
+            <% if (fErrors.projectId) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.projectId %></p>
+            <% } %>
+          </div>
+
+          <div class="space-y-1">
+            <label for="inst-date" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Installation Date &amp; Time (Asia/Colombo) <span class="text-error">*</span></label>
+            <input id="inst-date" name="installationDate" type="datetime-local" required value="<%= fValues.installationDate || '' %>" class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface font-code-tabular focus:outline-none focus:border-primary">
+            <% if (fErrors.installationDate) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.installationDate %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+          <div class="space-y-1">
+            <label for="inst-team" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Team Details</label>
+            <input id="inst-team" name="teamDetails" type="text" maxlength="2000" value="<%= fValues.teamDetails || '' %>" placeholder="e.g., Team A — Kamal, Nimal (Crane van #WP-1234)" class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface placeholder:text-outline focus:outline-none focus:border-primary">
+            <% if (fErrors.teamDetails) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.teamDetails %></p>
+            <% } %>
+          </div>
+
+          <div class="space-y-1">
+            <label for="inst-notes" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Installation Notes</label>
+            <input id="inst-notes" name="notes" type="text" maxlength="2000" value="<%= fValues.notes || '' %>" placeholder="Access instructions, site contacts, or safety notes..." class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface placeholder:text-outline focus:outline-none focus:border-primary">
+            <% if (fErrors.notes) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.notes %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="submit" class="px-5 py-2.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md uppercase tracking-wider cursor-pointer">
+            Schedule Installation
+          </button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- FILTERS -->
+  <form method="GET" action="/installations" class="flex flex-wrap gap-space-sm items-center bg-surface-container-low border border-outline-variant/30 p-space-sm">
+    <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search project code, name, team, or notes..." class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface flex-1 min-w-[220px]">
+    <select name="status" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+      <option value="">All Statuses</option>
+      <option value="INCOMPLETE" <%= filters.status === 'INCOMPLETE' ? 'selected' : '' %>>INCOMPLETE</option>
+      <option value="COMPLETED" <%= filters.status === 'COMPLETED' ? 'selected' : '' %>>COMPLETED</option>
+      <option value="CANCELLED" <%= filters.status === 'CANCELLED' ? 'selected' : '' %>>CANCELLED</option>
+    </select>
+    <button type="submit" class="h-9 px-4 bg-primary-container text-on-primary-container font-label-sm uppercase cursor-pointer">Filter</button>
+    <% if (filters.search || filters.status) { %>
+      <a href="/installations" class="h-9 px-3 inline-flex items-center bg-surface-container-high text-on-surface font-label-sm uppercase">Clear</a>
+    <% } %>
+  </form>
+
+  <!-- INSTALLATIONS TABLE -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Installation Schedule &amp; Verification Log</h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= totalCount %> record<%= totalCount === 1 ? '' : 's' %></span>
+    </div>
+    <% if (installations.length === 0) { %>
+      <div class="p-space-lg text-center text-on-surface-variant font-body-sm">
+        <span class="material-symbols-outlined text-outline text-[32px] mb-2 block">construction</span>
+        No installation records found.
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Scheduled Date</th>
+              <th class="px-space-md py-2.5">Team &amp; Notes</th>
+              <th class="px-space-md py-2.5">Status</th>
+              <th class="px-space-md py-2.5">Verification / Cancel</th>
+              <th class="px-space-md py-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% installations.forEach(function(inst) {
+                 var canEdit = inst.installationStatus === 'INCOMPLETE' && inst.projectStatus === 'ACTIVE';
+                 var canVerify = isOwner && inst.installationStatus === 'COMPLETED' && !inst.isVerified && inst.projectStatus === 'ACTIVE';
+            %>
+            <tr class="hover:bg-surface-container/40 align-top">
+              <td class="px-space-md py-3 whitespace-nowrap">
+                <a href="/projects/<%= inst.projectId %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= inst.projectCode %></a>
+                <div class="text-on-surface font-medium"><%= inst.projectName %></div>
+                <div class="font-code-tabular text-[11px] text-on-surface-variant">Stg <%= inst.stageOrder %>: <%= inst.stageName %></div>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap font-code-tabular text-label-sm text-on-surface">
+                <%= fmtDateTime(inst.installationDate) %>
+                <div class="text-[11px] text-on-surface-variant mt-0.5">By <%= inst.recordedByName || '—' %></div>
+              </td>
+              <td class="px-space-md py-3 max-w-xs">
+                <div class="text-on-surface font-medium"><%= inst.teamDetails || '—' %></div>
+                <% if (inst.notes) { %>
+                  <div class="text-on-surface-variant text-[12px] mt-0.5 whitespace-pre-line"><%= inst.notes %></div>
+                <% } %>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap">
+                <span class="px-2 py-0.5 font-code-tabular text-[11px] font-bold uppercase border <%= statusBadge(inst.installationStatus, inst.isVerified) %>">
+                  <%= inst.isVerified ? 'VERIFIED' : inst.installationStatus %>
+                </span>
+                <% if (inst.completedAt) { %>
+                  <div class="font-code-tabular text-[11px] text-on-surface-variant mt-1">Done: <%= fmtDateTime(inst.completedAt) %></div>
+                <% } %>
+              </td>
+              <td class="px-space-md py-3 max-w-xs text-[12px]">
+                <% if (inst.isVerified) { %>
+                  <div class="text-on-surface font-medium">Verified by <%= inst.verifiedByName || 'Owner' %></div>
+                  <div class="font-code-tabular text-on-surface-variant"><%= fmtDateTime(inst.verifiedAt) %></div>
+                <% } else if (inst.installationStatus === 'CANCELLED') { %>
+                  <div class="text-error font-medium">Cancelled by <%= inst.cancelledByName || 'Staff' %></div>
+                  <div class="font-code-tabular text-on-surface-variant"><%= fmtDateTime(inst.cancelledAt) %></div>
+                  <% if (inst.cancellationReason) { %>
+                    <div class="text-on-surface mt-0.5 whitespace-pre-line"><%= inst.cancellationReason %></div>
+                  <% } %>
+                <% } else if (inst.installationStatus === 'COMPLETED') { %>
+                  <span class="text-on-surface-variant">Awaiting Owner verification</span>
+                <% } else { %>
+                  <span class="text-on-surface-variant">—</span>
+                <% } %>
+              </td>
+              <td class="px-space-md py-3 text-right whitespace-nowrap">
+                <div class="inline-flex flex-wrap justify-end gap-1.5">
+                  <% if (canEdit) { %>
+                    <button
+                      type="button"
+                      class="btn-edit-installation px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-sm uppercase cursor-pointer"
+                      data-id="<%= inst.installationId %>"
+                      data-code="<%= inst.projectCode %>"
+                      data-date="<%= toColomboDateTimeLocal(inst.installationDate) %>"
+                      data-team="<%= inst.teamDetails || '' %>"
+                      data-notes="<%= inst.notes || '' %>"
+                    >
+                      Edit
+                    </button>
+                    <form method="POST" action="/installations/<%= inst.installationId %>/complete" class="inline">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button type="submit" class="px-2.5 py-1 bg-secondary-container hover:bg-primary-container text-on-secondary-container font-label-sm uppercase cursor-pointer">
+                        Complete
+                      </button>
+                    </form>
+                    <button
+                      type="button"
+                      class="btn-cancel-installation px-2.5 py-1 bg-error-container text-on-error-container font-label-sm uppercase cursor-pointer"
+                      data-id="<%= inst.installationId %>"
+                      data-code="<%= inst.projectCode %>"
+                    >
+                      Cancel
+                    </button>
+                  <% } %>
+                  <% if (canVerify) { %>
+                    <form method="POST" action="/installations/<%= inst.installationId %>/verify" class="inline">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button type="submit" class="px-2.5 py-1 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-sm uppercase cursor-pointer">
+                        Verify (Owner)
+                      </button>
+                    </form>
+                  <% } %>
+                  <% if (!canEdit && !canVerify) { %>
+                    <span class="text-on-surface-variant font-label-sm uppercase">Locked</span>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <% if (totalPages > 1) { %>
+        <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex items-center justify-between font-body-sm">
+          <span class="text-on-surface-variant">Page <%= currentPage %> of <%= totalPages %></span>
+          <div class="flex gap-2">
+            <% if (currentPage > 1) { %>
+              <a href="/installations?page=<%= currentPage - 1 %><%= filters.search ? '&search=' + encodeURIComponent(filters.search) : '' %><%= filters.status ? '&status=' + encodeURIComponent(filters.status) : '' %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm uppercase">Previous</a>
+            <% } %>
+            <% if (currentPage < totalPages) { %>
+              <a href="/installations?page=<%= currentPage + 1 %><%= filters.search ? '&search=' + encodeURIComponent(filters.search) : '' %><%= filters.status ? '&status=' + encodeURIComponent(filters.status) : '' %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm uppercase">Next</a>
+            <% } %>
+          </div>
+        </div>
+      <% } %>
+    <% } %>
+  </div>
+</div>
+
+<!-- EDIT MODAL -->
+<div id="editInstallationModal" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-surface-container-low max-w-lg w-full p-space-lg space-y-4 border border-outline-variant/40">
+    <div class="flex items-center justify-between border-b border-outline-variant/30 pb-2">
+      <h3 class="font-headline-sm text-headline-sm text-on-surface">Edit Installation <span id="editInstCode" class="font-code-tabular text-primary"></span></h3>
+      <button type="button" id="closeEditInst" class="text-on-surface-variant hover:text-on-surface cursor-pointer"><span class="material-symbols-outlined text-[20px]">close</span></button>
+    </div>
+    <form id="editInstallationForm" method="POST" action="#" class="space-y-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="space-y-1">
+        <label for="editInstDate" class="block font-label-sm uppercase text-on-surface-variant">Installation Date &amp; Time (Asia/Colombo)</label>
+        <input id="editInstDate" name="installationDate" type="datetime-local" required class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface font-code-tabular">
+      </div>
+      <div class="space-y-1">
+        <label for="editInstTeam" class="block font-label-sm uppercase text-on-surface-variant">Team Details</label>
+        <input id="editInstTeam" name="teamDetails" type="text" maxlength="2000" class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface">
+      </div>
+      <div class="space-y-1">
+        <label for="editInstNotes" class="block font-label-sm uppercase text-on-surface-variant">Notes</label>
+        <textarea id="editInstNotes" name="notes" rows="3" maxlength="2000" class="w-full p-2.5 bg-surface-container border border-outline-variant/50 text-on-surface"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="abortEditInst" class="px-4 py-2 bg-surface-container-high text-on-surface font-label-sm uppercase cursor-pointer">Close</button>
+        <button type="submit" class="px-4 py-2 bg-primary-container text-on-primary-container font-label-sm uppercase cursor-pointer">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- CANCEL MODAL -->
+<div id="cancelInstallationModal" class="fixed inset-0 bg-surface-container-lowest/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-surface-container-low max-w-lg w-full p-space-lg space-y-4 border border-error/40">
+    <div class="flex items-center justify-between border-b border-outline-variant/30 pb-2">
+      <h3 class="font-headline-sm text-headline-sm text-on-surface">Cancel Installation <span id="cancelInstCode" class="font-code-tabular text-error"></span></h3>
+      <button type="button" id="closeCancelInst" class="text-on-surface-variant hover:text-on-surface cursor-pointer"><span class="material-symbols-outlined text-[20px]">close</span></button>
+    </div>
+    <form id="cancelInstallationForm" method="POST" action="#" class="space-y-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="space-y-1">
+        <label for="cancelInstReason" class="block font-label-sm uppercase text-on-surface-variant">Cancellation Reason (Required)</label>
+        <textarea id="cancelInstReason" name="cancellationReason" rows="3" required maxlength="1000" placeholder="Explain why this installation is being cancelled..." class="w-full p-2.5 bg-surface-container border border-outline-variant/50 text-on-surface"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="abortCancelInst" class="px-4 py-2 bg-surface-container-high text-on-surface font-label-sm uppercase cursor-pointer">Close</button>
+        <button type="submit" class="px-4 py-2 bg-error-container text-on-error-container font-label-sm uppercase cursor-pointer">Confirm Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var editModal = document.getElementById('editInstallationModal');
+  var editForm = document.getElementById('editInstallationForm');
+  var cancelModal = document.getElementById('cancelInstallationModal');
+  var cancelForm = document.getElementById('cancelInstallationForm');
+
+  document.querySelectorAll('.btn-edit-installation').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = btn.getAttribute('data-id');
+      editForm.action = '/installations/' + encodeURIComponent(id) + '/edit';
+      document.getElementById('editInstCode').textContent = btn.getAttribute('data-code') || '';
+      document.getElementById('editInstDate').value = btn.getAttribute('data-date') || '';
+      document.getElementById('editInstTeam').value = btn.getAttribute('data-team') || '';
+      document.getElementById('editInstNotes').value = btn.getAttribute('data-notes') || '';
+      editModal.classList.remove('hidden');
+    });
+  });
+
+  ['closeEditInst', 'abortEditInst'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('click', function() { editModal.classList.add('hidden'); });
+  });
+
+  document.querySelectorAll('.btn-cancel-installation').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = btn.getAttribute('data-id');
+      cancelForm.action = '/installations/' + encodeURIComponent(id) + '/cancel';
+      document.getElementById('cancelInstCode').textContent = btn.getAttribute('data-code') || '';
+      document.getElementById('cancelInstReason').value = '';
+      cancelModal.classList.remove('hidden');
+    });
+  });
+
+  ['closeCancelInst', 'abortCancelInst'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('click', function() { cancelModal.classList.add('hidden'); });
+  });
+})();
+</script>
+
+<%- include('../partials/project-shell-end') %>
