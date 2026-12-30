@@ -9,6 +9,7 @@ const projectController = require('../controllers/projectController');
 const siteVisitController = require('../controllers/siteVisitController');
 const budgetController = require('../controllers/budgetController');
 const designController = require('../controllers/designController');
+const qualityCheckController = require('../controllers/qualityCheckController');
 const financeSettingsController = require('../controllers/financeSettingsController');
 const quotationController = require('../controllers/quotationController');
 const paymentController = require('../controllers/paymentController');
@@ -197,6 +198,21 @@ router.get(
   requireAuth,
   requireRole('OWNER', 'PROJECT_MANAGER'),
   siteVisitController.getSiteVisitsPage
+);
+
+// Quality Audit & Installation – OWNER & PROJECT_MANAGER (PM scoped to assigned active projects)
+router.get(
+  '/quality-checks',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  qualityCheckController.getQualityChecks
+);
+
+router.post(
+  '/quality-checks',
+  requireAuth,
+  requireRole('OWNER', 'PROJECT_MANAGER'),
+  qualityCheckController.postCreateQualityCheck
 );
 
 // Design Management – PM submits/resubmits, OWNER reviews/approves/requests revision, ACCOUNTS excluded
