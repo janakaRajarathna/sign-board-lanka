@@ -251,27 +251,24 @@ describe('PM Dashboard EJS View Data Binding Tests', () => {
     assert.ok(html.includes('No active projects currently assigned to your PM console'), 'Must render assigned projects empty state row');
   });
 
-  it('10. should render recent quality checks with result badges, inspector name, remarks, and check date', async () => {
+  it('10. should render Quality Audit & Installation link card replacing Recent Quality Checks', async () => {
     const data = createFullPmData();
     const html = await renderView(data);
 
-    assert.ok(html.includes('Recent Quality Checks'), 'Section title must be rendered');
-    assert.ok(html.includes('PASS'), 'PASS result badge must be rendered');
-    assert.ok(html.includes('FAIL'), 'FAIL result badge must be rendered');
-    assert.ok(html.includes('Kamal Silva'), 'Inspector name must be rendered');
-    assert.ok(html.includes('Nimal Jayawardena'), 'Inspector name must be rendered');
-    assert.ok(html.includes('Illumination test passed with 100% LED module verification'), 'Remarks must be rendered');
-    assert.ok(html.includes('2026-11-20'), 'Check date must be rendered');
+    assert.ok(!html.includes('Recent Quality Checks'), 'Recent Quality Checks panel must be removed');
+    assert.ok(html.includes('Quality Audit &amp; Installation'), 'Section title must be rendered');
+    assert.ok(html.includes('href="/quality-checks"'), 'Link to /quality-checks must be rendered');
+    assert.ok(html.includes('2 Recent Inspections'), 'Recent inspection count must be rendered');
   });
 
-  it('11. should render empty state when recent quality checks array is empty', async () => {
+  it('11. should show 0 Recent Inspections in link card when recent quality checks array is empty', async () => {
     const data = createFullPmData();
     data.recentQualityChecks = [];
 
     const html = await renderView(data);
 
-    assert.ok(html.includes('No Inspections Recorded'), 'Must render empty quality checks state');
-    assert.ok(html.includes('No quality check records logged yet'), 'Must display explanation in empty state');
+    assert.ok(html.includes('0 Recent Inspections'), 'Must display 0 Recent Inspections when empty');
+    assert.ok(html.includes('href="/quality-checks"'), 'Link to /quality-checks must remain visible');
   });
 
   it('12. should properly HTML-escape dynamic strings to prevent XSS injection', async () => {
@@ -330,7 +327,7 @@ describe('PM Dashboard EJS View Data Binding Tests', () => {
       assert.ok(html.includes('0 action items'), 'Must default action items to 0');
       assert.ok(html.includes('No Pending Action Items'), 'Must show empty state for action items');
       assert.ok(html.includes('No active projects currently assigned to your PM console'), 'Must show empty state for projects');
-      assert.ok(html.includes('No Inspections Recorded'), 'Must show empty state for quality checks');
+      assert.ok(html.includes('0 Recent Inspections'), 'Must show 0 Recent Inspections for empty payload');
     }
   });
 

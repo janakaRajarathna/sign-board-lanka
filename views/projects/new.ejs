@@ -133,7 +133,7 @@
             <div id="selected-customer-details" class="<%= fv.customerId ? '' : 'hidden' %> grid grid-cols-1 sm:grid-cols-2 gap-x-space-md gap-y-1 mt-1 text-on-surface">
               <div><span class="text-on-surface-variant">Name:</span> <span id="sel-cust-name" class="font-semibold"><%= fv.customerFullName || '—' %></span></div>
               <div><span class="text-on-surface-variant">Email:</span> <span id="sel-cust-email"><%= fv.customerEmail || '—' %></span></div>
-              <div><span class="text-on-surface-variant">Phone:</span> <span id="sel-cust-phone"><%= fv.customerPhone || '—' %></span></div>
+              <div><span class="text-on-surface-variant">PHONE(WHATS APP):</span> <span id="sel-cust-phone"><%= fv.customerPhone || '—' %></span></div>
               <div><span class="text-on-surface-variant">Address:</span> <span id="sel-cust-address"><%= fv.customerAddress || '—' %></span></div>
             </div>
           </div>
@@ -182,7 +182,7 @@
 
           <div class="flex flex-col gap-1">
             <label for="customer-phone" class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-              Phone <span class="text-error" aria-hidden="true">*</span>
+              PHONE(WHATS APP) <span class="text-error" aria-hidden="true">*</span>
             </label>
             <input
               id="customer-phone"

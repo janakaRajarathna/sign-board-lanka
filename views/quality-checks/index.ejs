@@ -1,0 +1,220 @@
+<%
+  var d = data || {};
+  var checks = Array.isArray(d.qualityChecks) ? d.qualityChecks : [];
+  var pagination = d.pagination || { page: 1, pageSize: 15, totalCount: 0, totalPages: 1 };
+  var filters = d.filters || { search: '', result: '' };
+  var eligible = typeof eligibleProjects !== 'undefined' && Array.isArray(eligibleProjects) ? eligibleProjects : [];
+  var errMsg = typeof qcError !== 'undefined' ? qcError : null;
+  var fErrors = typeof fieldErrors !== 'undefined' && fieldErrors ? fieldErrors : {};
+  var fValues = typeof formValues !== 'undefined' && formValues ? formValues : {};
+  var flash = typeof flashMessage !== 'undefined' ? flashMessage : null;
+  var totalCount = Number(pagination.totalCount) || 0;
+  var currentPage = Number(pagination.page) || 1;
+  var totalPages = Number(pagination.totalPages) || 1;
+
+  function fmtDateTime(val) {
+    if (!val) return '—';
+    try {
+      var dt = new Date(val);
+      if (isNaN(dt.getTime())) return String(val);
+      return dt.toLocaleDateString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }) + ' ' + dt.toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Colombo',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch (e) {
+      return String(val);
+    }
+  }
+%>
+<%- include('../partials/head-theme', { title: 'Quality Audit & Installation' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: 'quality-and-installation' }) %>
+
+<div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
+
+  <!-- PAGE HEADER -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+    <div>
+      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quality Audit &amp; Installation</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+        Record inspection results (PASS / FAIL) and review the quality check log for <%= user && user.role === 'PROJECT_MANAGER' ? 'your assigned projects' : 'all projects' %>.
+      </p>
+    </div>
+  </div>
+
+  <% if (flash) { %>
+  <div class="bg-secondary-container/40 border border-secondary/30 px-space-md py-space-sm font-body-sm text-body-sm text-on-surface">
+    <%= flash %>
+  </div>
+  <% } %>
+
+  <% if (errMsg) { %>
+  <div class="bg-error-container border border-error/40 px-space-md py-space-sm font-body-sm text-body-sm text-on-error-container">
+    <%= errMsg %>
+  </div>
+  <% } %>
+
+  <!-- RECORD QUALITY CHECK FORM -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 p-space-md space-y-space-md">
+    <h2 class="font-headline-sm text-headline-sm text-on-surface border-b border-outline-variant/30 pb-space-sm">Record New Quality Check</h2>
+    <% if (eligible.length === 0) { %>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">No active projects available for inspection.</p>
+    <% } else { %>
+      <form method="POST" action="/quality-checks" class="space-y-space-md">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+          <div class="space-y-1">
+            <label for="qc-project-id" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Project Under Inspection</label>
+            <select id="qc-project-id" name="projectId" required class="w-full h-10 px-3 bg-surface-container border border-outline-variant/50 text-on-surface font-code-tabular focus:outline-none focus:border-primary">
+              <option value="">Select active project...</option>
+              <% eligible.forEach(function(p) { %>
+                <option value="<%= p.projectId %>" <%= String(fValues.projectId || '') === String(p.projectId) ? 'selected' : '' %>>
+                  <%= p.projectCode %> | <%= p.projectName %> (Stg <%= p.stageOrder %>)
+                </option>
+              <% }); %>
+            </select>
+            <% if (fErrors.projectId) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.projectId %></p>
+            <% } %>
+          </div>
+
+          <div class="space-y-1">
+            <span class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Inspection Result <span class="text-error">*</span></span>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="flex items-center gap-2 h-10 px-3 bg-surface-container border border-outline-variant/40 cursor-pointer hover:border-primary">
+                <input type="radio" name="result" value="PASS" required <%= fValues.result === 'PASS' ? 'checked' : '' %> class="text-primary bg-surface-container-highest focus:ring-primary">
+                <span class="font-semibold text-body-sm text-on-surface">PASS</span>
+              </label>
+              <label class="flex items-center gap-2 h-10 px-3 bg-surface-container border border-outline-variant/40 cursor-pointer hover:border-error">
+                <input type="radio" name="result" value="FAIL" <%= fValues.result === 'FAIL' ? 'checked' : '' %> class="text-error bg-surface-container-highest focus:ring-error">
+                <span class="font-semibold text-body-sm text-on-surface">FAIL</span>
+              </label>
+            </div>
+            <% if (fErrors.result) { %>
+              <p class="font-body-sm text-label-sm text-error"><%= fErrors.result %></p>
+            <% } %>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <span class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Inspection Checklist Items (Select applicable)</span>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <label class="flex items-center gap-2.5 p-2.5 bg-surface-container border border-outline-variant/30 cursor-pointer hover:bg-surface-container-high">
+              <input type="checkbox" name="checklist" value="Dimensions and layout verified against approved design" class="w-4 h-4 text-primary bg-surface-container-highest border-outline-variant focus:ring-primary">
+              <span class="text-on-surface text-body-sm">Dimensions &amp; layout verified</span>
+            </label>
+            <label class="flex items-center gap-2.5 p-2.5 bg-surface-container border border-outline-variant/30 cursor-pointer hover:bg-surface-container-high">
+              <input type="checkbox" name="checklist" value="Illumination and electrical wiring operational check" class="w-4 h-4 text-primary bg-surface-container-highest border-outline-variant focus:ring-primary">
+              <span class="text-on-surface text-body-sm">Illumination &amp; electrical wiring check</span>
+            </label>
+            <label class="flex items-center gap-2.5 p-2.5 bg-surface-container border border-outline-variant/30 cursor-pointer hover:bg-surface-container-high">
+              <input type="checkbox" name="checklist" value="Surface finish, paint coats, and weather seal integrity" class="w-4 h-4 text-primary bg-surface-container-highest border-outline-variant focus:ring-primary">
+              <span class="text-on-surface text-body-sm">Surface finish &amp; weather seal integrity</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label for="qc-remarks" class="block font-label-sm text-label-sm uppercase text-on-surface-variant">Inspection Findings &amp; Notes</label>
+          <textarea id="qc-remarks" name="remarks" rows="3" maxlength="2000" placeholder="Enter findings, defect remarks, or clearance observations..." class="w-full p-2.5 bg-surface-container border border-outline-variant/50 text-on-surface placeholder:text-outline focus:outline-none focus:border-primary text-body-sm"><%= fValues.remarks || '' %></textarea>
+          <% if (fErrors.remarks) { %>
+            <p class="font-body-sm text-label-sm text-error"><%= fErrors.remarks %></p>
+          <% } %>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="submit" class="px-5 py-2.5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md uppercase tracking-wider cursor-pointer">
+            Record Quality Check
+          </button>
+        </div>
+      </form>
+    <% } %>
+  </div>
+
+  <!-- FILTERS -->
+  <form method="GET" action="/quality-checks" class="flex flex-wrap gap-space-sm items-center bg-surface-container-low border border-outline-variant/30 p-space-sm">
+    <input type="text" name="search" value="<%= filters.search || '' %>" placeholder="Search project code, name, inspector, or remarks..." class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface flex-1 min-w-[220px]">
+    <select name="result" class="h-9 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
+      <option value="">All Results</option>
+      <option value="PASS" <%= filters.result === 'PASS' ? 'selected' : '' %>>PASS</option>
+      <option value="FAIL" <%= filters.result === 'FAIL' ? 'selected' : '' %>>FAIL</option>
+    </select>
+    <button type="submit" class="h-9 px-4 bg-primary-container text-on-primary-container font-label-sm uppercase cursor-pointer">Filter</button>
+    <% if (filters.search || filters.result) { %>
+      <a href="/quality-checks" class="h-9 px-3 inline-flex items-center bg-surface-container-high text-on-surface font-label-sm uppercase">Clear</a>
+    <% } %>
+  </form>
+
+  <!-- QUALITY CHECK LOG TABLE -->
+  <div class="bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+    <div class="px-space-md py-space-sm border-b border-outline-variant/30 flex items-center justify-between">
+      <h2 class="font-headline-sm text-headline-sm text-on-surface">Inspection Log</h2>
+      <span class="font-code-tabular text-label-sm text-on-surface-variant"><%= totalCount %> record<%= totalCount === 1 ? '' : 's' %></span>
+    </div>
+    <% if (checks.length === 0) { %>
+      <div class="p-space-lg text-center text-on-surface-variant font-body-sm">
+        <span class="material-symbols-outlined text-outline text-[32px] mb-2 block">fact_check</span>
+        No quality check records logged yet.
+      </div>
+    <% } else { %>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse font-body-sm">
+          <thead>
+            <tr class="bg-surface-container-low border-b border-outline-variant/30 font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
+              <th class="px-space-md py-2.5">Project</th>
+              <th class="px-space-md py-2.5">Stage</th>
+              <th class="px-space-md py-2.5">Result</th>
+              <th class="px-space-md py-2.5">Findings &amp; Checklist</th>
+              <th class="px-space-md py-2.5">Inspector</th>
+              <th class="px-space-md py-2.5">Date</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-outline-variant/20">
+            <% checks.forEach(function(qc) {
+                 var isPass = qc.result === 'PASS';
+            %>
+            <tr class="hover:bg-surface-container/40">
+              <td class="px-space-md py-3 whitespace-nowrap">
+                <a href="/projects/<%= qc.projectId %>" class="font-code-tabular text-primary font-semibold hover:underline"><%= qc.projectCode %></a>
+                <div class="text-on-surface font-medium"><%= qc.projectName %></div>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant">
+                Stg <%= qc.stageOrder %>: <%= qc.stageName %>
+              </td>
+              <td class="px-space-md py-3 whitespace-nowrap">
+                <span class="px-2 py-0.5 font-code-tabular text-[11px] font-bold uppercase border <%= isPass ? 'bg-secondary-container text-on-secondary-container border-secondary/30' : 'bg-error-container text-on-error-container border-error/30' %>">
+                  <%= qc.result %>
+                </span>
+              </td>
+              <td class="px-space-md py-3 text-on-surface whitespace-pre-line max-w-md"><%= qc.remarks || '—' %></td>
+              <td class="px-space-md py-3 whitespace-nowrap text-on-surface-variant"><%= qc.inspectorName %></td>
+              <td class="px-space-md py-3 whitespace-nowrap font-code-tabular text-label-sm text-on-surface-variant"><%= fmtDateTime(qc.checkDate) %></td>
+            </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <% if (totalPages > 1) { %>
+        <div class="px-space-md py-space-sm border-t border-outline-variant/30 flex items-center justify-between font-body-sm">
+          <span class="text-on-surface-variant">Page <%= currentPage %> of <%= totalPages %></span>
+          <div class="flex gap-2">
+            <% if (currentPage > 1) { %>
+              <a href="/quality-checks?page=<%= currentPage - 1 %><%= filters.search ? '&search=' + encodeURIComponent(filters.search) : '' %><%= filters.result ? '&result=' + encodeURIComponent(filters.result) : '' %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm uppercase">Previous</a>
+            <% } %>
+            <% if (currentPage < totalPages) { %>
+              <a href="/quality-checks?page=<%= currentPage + 1 %><%= filters.search ? '&search=' + encodeURIComponent(filters.search) : '' %><%= filters.result ? '&result=' + encodeURIComponent(filters.result) : '' %>" class="px-3 py-1 bg-surface-container-high text-on-surface font-label-sm uppercase">Next</a>
+            <% } %>
+          </div>
+        </div>
+      <% } %>
+    <% } %>
+  </div>
+
+</div>
+
+<%- include('../partials/project-shell-end') %>
