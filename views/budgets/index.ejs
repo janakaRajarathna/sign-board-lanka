@@ -69,9 +69,14 @@
   <!-- PAGE HEADER -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
     <div>
-      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight"><%= pageTitle %></h1>
+      <div class="flex items-center gap-2 flex-wrap">
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight"><%= pageTitle %></h1>
+        <% if (user && user.role === 'PROJECT_MANAGER') { %>
+          <span class="font-code-tabular text-[10px] uppercase text-outline bg-surface-container-highest px-2 py-0.5 border border-outline-variant/40">View Only</span>
+        <% } %>
+      </div>
       <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
-        Prepare draft budgets, submit for owner approval, and review budget versions and item totals.
+        <%= (user && user.role === 'PROJECT_MANAGER') ? 'View-only access to budgets for your assigned projects.' : 'Prepare draft budgets, submit for owner approval, and review budget versions and item totals.' %>
       </p>
     </div>
   </div>

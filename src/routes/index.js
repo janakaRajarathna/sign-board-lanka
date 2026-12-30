@@ -248,7 +248,7 @@ router.post(
 router.get(
   '/budgets',
   requireAuth,
-  requireRole('OWNER', 'ACCOUNTS'),
+  requireRole('OWNER', 'ACCOUNTS', 'PROJECT_MANAGER'),
   budgetController.getBudgets
 );
 
@@ -262,7 +262,7 @@ router.post(
 router.get(
   '/budgets/:budgetId',
   requireAuth,
-  requireRole('OWNER', 'ACCOUNTS'),
+  requireRole('OWNER', 'ACCOUNTS', 'PROJECT_MANAGER'),
   budgetController.getBudgetDetails
 );
 
@@ -329,7 +329,7 @@ router.post(
 router.get(
   '/quotations',
   requireAuth,
-  requireRole('OWNER', 'ACCOUNTS'),
+  requireRole('OWNER', 'ACCOUNTS', 'PROJECT_MANAGER'),
   quotationController.getQuotations
 );
 
@@ -343,7 +343,7 @@ router.post(
 router.get(
   '/quotations/:quotationId',
   requireAuth,
-  requireRole('OWNER', 'ACCOUNTS'),
+  requireRole('OWNER', 'ACCOUNTS', 'PROJECT_MANAGER'),
   quotationController.getQuotationDetails
 );
 

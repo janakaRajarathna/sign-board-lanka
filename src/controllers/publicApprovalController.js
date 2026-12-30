@@ -65,12 +65,54 @@ async function getPublicApprovalPage(req, res, next) {
       });
     }
 
+    if (resolved.resourceType === 'PROJECT') {
+      const submittedTarget = typeof req.query?.submitted === 'string'
+        ? req.query.submitted.trim().toUpperCase()
+        : null;
+      return res.render('public/approval-portal', {
+        token: rawToken,
+        csrfToken,
+        approval: resolved,
+        formError: null,
+        errorTarget: null,
+        submittedTarget: ['DESIGN', 'QUOTATION', 'INVOICE'].includes(submittedTarget) ? submittedTarget : null,
+        selectedDecision: '',
+        comment: '',
+        formatDate,
+        formatDateTime,
+      });
+    }
+
     if (resolved.resourceType === 'DESIGN') {
       return res.render('public/approval-design', {
         token: rawToken,
         csrfToken,
         approval: resolved,
         formError: null,
+        selectedDecision: '',
+        comment: '',
+        formatDate,
+        formatDateTime,
+      });
+    }
+
+    if (resolved.resourceType === 'INVOICE') {
+      return res.render('public/approval-portal', {
+        token: rawToken,
+        csrfToken,
+        approval: {
+          ...resolved,
+          design: null,
+          quotation: null,
+          invoice: {
+            ...resolved.invoice,
+            submittedDecision: null,
+            canDecide: true,
+          },
+        },
+        formError: null,
+        errorTarget: null,
+        submittedTarget: null,
         selectedDecision: '',
         comment: '',
         formatDate,
@@ -139,11 +181,13 @@ async function postPublicDecision(req, res, next) {
     const userAgent = req.get('user-agent') || null;
     const decision = req.body && req.body.decision;
     const comment = req.body && req.body.comment;
+    const targetResourceType = req.body && req.body.targetResourceType;
 
     const result = await approvalLinkService.submitPublicDecision({
       rawToken,
       decision,
       comment,
+      targetResourceType,
       ipHash,
       userAgent,
     });
@@ -164,6 +208,29 @@ async function postPublicDecision(req, res, next) {
       });
       if (!resolved) {
         return sendGenericInvalid(req, res);
+      }
+
+      if (resolved.resourceType === 'PROJECT' || resolved.resourceType === 'INVOICE') {
+        const errTarget = typeof targetResourceType === 'string' ? targetResourceType.trim().toUpperCase() : resolved.resourceType;
+        return res.status(400).render('public/approval-portal', {
+          token: rawToken,
+          csrfToken: generateToken(req),
+          approval: resolved.resourceType === 'INVOICE'
+            ? {
+                ...resolved,
+                design: null,
+                quotation: null,
+                invoice: { ...resolved.invoice, submittedDecision: null, canDecide: true },
+              }
+            : resolved,
+          formError: result.message,
+          errorTarget: errTarget,
+          submittedTarget: null,
+          selectedDecision: typeof decision === 'string' ? decision : '',
+          comment: typeof comment === 'string' ? comment : '',
+          formatDate,
+          formatDateTime,
+        });
       }
 
       const template = resolved.resourceType === 'DESIGN'
@@ -187,6 +254,14 @@ async function postPublicDecision(req, res, next) {
         status: 'recorded',
         decision: result.decision,
       });
+    }
+
+    // If this submission came from the unified PROJECT portal, redirect back to
+    // the same single page so the customer can review/decide on the remaining items.
+    const submittedFromUnified = typeof targetResourceType === 'string' && targetResourceType.trim() !== '';
+    if (submittedFromUnified) {
+      const targetKey = result.decision.resourceType;
+      return res.redirect(`/approve/${encodeURIComponent(rawToken)}?submitted=${encodeURIComponent(targetKey)}#section-${targetKey.toLowerCase()}`);
     }
 
     return res.status(200).render('public/approval-submitted', {

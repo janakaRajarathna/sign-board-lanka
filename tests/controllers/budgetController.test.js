@@ -75,15 +75,16 @@ describe('budgetController.getBudgets', () => {
     });
   });
 
-  it('denies PROJECT_MANAGER and missing session user with 403', async () => {
-    let called = false;
-    mockListBudgets = async () => { called = true; return {}; };
+  it('allows PROJECT_MANAGER read-only access and denies missing session user with 403', async () => {
+    let capturedArgs = null;
+    mockListBudgets = async (args) => { capturedArgs = args; return {}; };
 
     const pmReq = createMockRequest({ role: 'PROJECT_MANAGER', userId: '2' });
     const pmRes = createMockResponse();
     await budgetController.getBudgets(pmReq, pmRes, () => {});
-    assert.strictEqual(pmRes.statusCode, 403);
-    assert.strictEqual(called, false);
+    assert.strictEqual(pmRes.statusCode, 200);
+    assert.strictEqual(capturedArgs.role, 'PROJECT_MANAGER');
+    assert.strictEqual(capturedArgs.userId, '2');
 
     const noUserReq = createMockRequest();
     noUserReq.session = {};

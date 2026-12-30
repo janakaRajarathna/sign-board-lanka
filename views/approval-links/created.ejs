@@ -1,11 +1,17 @@
 <%- include('../partials/head-theme', { title: 'Approval Link & QR Created' }) %>
-<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: link.resourceType === 'DESIGN' ? 'designs' : 'quotations' }) %>
+<%- include('../partials/project-shell-start', { user: user, csrfToken: csrfToken, activePath: link.resourceType === 'DESIGN' ? 'designs' : (link.resourceType === 'INVOICE' ? 'invoices' : (link.resourceType === 'PROJECT' ? 'projects' : 'quotations')) }) %>
 
 <div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg max-w-3xl space-y-space-md">
   <div>
-    <h1 class="font-headline-md text-headline-md text-on-surface">Public Approval Link &amp; QR Created</h1>
+    <h1 class="font-headline-md text-headline-md text-on-surface">
+      <%= link.resourceType === 'PROJECT' ? 'Unified Customer Approval QR Created' : 'Public Approval Link & QR Created' %>
+    </h1>
     <p class="font-body-sm text-on-surface-variant mt-1">
-      Bound to <strong><%= link.resourceType %></strong> version <strong>v<%= link.versionNumber %></strong>.
+      <% if (link.resourceType === 'PROJECT') { %>
+        Single customer review link for <strong>Project #<%= link.projectId %></strong> (Design, Quotation &amp; Invoice on one page).
+      <% } else { %>
+        Bound to <strong><%= link.resourceType %></strong> version <strong>v<%= link.versionNumber %></strong>.
+      <% } %>
       Expires: <span class="font-code-tabular"><%= new Date(link.expiresAt).toLocaleString('en-GB') %></span>.
     </p>
   </div>
@@ -21,10 +27,15 @@
     <div class="space-y-space-sm flex-1 min-w-0">
       <span class="block font-label-sm uppercase text-outline">One-Time Approval URL</span>
       <input type="text" readonly value="<%= link.approvalUrl %>" class="w-full p-2 bg-surface-container border border-outline-variant/40 font-code-tabular text-body-sm text-on-surface">
-      <div class="flex gap-space-sm pt-2">
-        <a href="<%= link.qrDataUrl %>" download="approval-<%= link.resourceType.toLowerCase() %>-v<%= link.versionNumber %>.png" class="px-3 py-1.5 bg-primary-container text-on-primary font-label-sm uppercase">Download QR PNG</a>
-        <% if (link.resourceType === 'DESIGN' && link.designId) { %>
+      <div class="flex flex-wrap gap-space-sm pt-2">
+        <a href="<%= link.qrDataUrl %>" download="approval-<%= link.resourceType.toLowerCase() %>-<%= link.resourceType === 'PROJECT' ? link.projectId : ('v' + link.versionNumber) %>.png" class="px-3 py-1.5 bg-primary-container text-on-primary font-label-sm uppercase">Download QR PNG</a>
+        <a href="<%= link.approvalUrl %>" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Open Customer Page</a>
+        <% if (link.resourceType === 'PROJECT' && link.projectId) { %>
+          <a href="/projects/<%= encodeURIComponent(link.projectId) %>" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Back to Project</a>
+        <% } else if (link.resourceType === 'DESIGN' && link.designId) { %>
           <a href="/designs/<%= encodeURIComponent(link.designId) %>" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Back to Design</a>
+        <% } else if (link.resourceType === 'INVOICE' && link.invoiceId) { %>
+          <a href="/invoices/<%= encodeURIComponent(link.invoiceId) %>" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Back to Invoice</a>
         <% } else if (link.quotationId) { %>
           <a href="/quotations/<%= encodeURIComponent(link.quotationId) %>" class="px-3 py-1.5 bg-surface-container text-on-surface font-label-sm uppercase">Back to Quotation</a>
         <% } %>

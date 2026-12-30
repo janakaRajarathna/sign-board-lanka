@@ -24,15 +24,60 @@
     <div class="grid-2">
       <div class="box">
         <h3>Prepared For</h3>
-        <p><strong><%= customer.fullName || '—' %></strong><% if (customer.address) { %>&#10;<%= customer.address %><% } %><% if (customer.phone) { %>&#10;Tel: <%= customer.phone %><% } %><% if (customer.email) { %>&#10;<%= customer.email %><% } %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Customer</td>
+              <td class="kv-value"><strong><%= customer.fullName || '—' %></strong></td>
+            </tr>
+            <% if (customer.address) { %>
+            <tr>
+              <td class="kv-label">Address</td>
+              <td class="kv-value"><%= customer.address %></td>
+            </tr>
+            <% } %>
+            <% if (customer.phone) { %>
+            <tr>
+              <td class="kv-label">Telephone</td>
+              <td class="kv-value"><%= customer.phone %></td>
+            </tr>
+            <% } %>
+            <% if (customer.email) { %>
+            <tr>
+              <td class="kv-label">Email</td>
+              <td class="kv-value"><%= customer.email %></td>
+            </tr>
+            <% } %>
+          </table>
+        </div>
       </div>
+
       <div class="box">
         <h3>Quotation Details</h3>
-        <p>Project: <%= quotation.projectCode %> — <%= quotation.projectName %>
-Version: v<%= quotation.versionNumber %>
-Quotation Date: <%= quotation.quotationDate %>
-Valid Until: <%= quotation.validUntil %>
-Currency: <%= quotation.currencyCode || 'Unspecified' %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Project</td>
+              <td class="kv-value"><strong><%= quotation.projectCode %></strong> — <%= quotation.projectName %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Version</td>
+              <td class="kv-value">v<%= quotation.versionNumber %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Quotation Date</td>
+              <td class="kv-value"><%= quotation.quotationDate %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Valid Until</td>
+              <td class="kv-value"><%= quotation.validUntil %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Currency</td>
+              <td class="kv-value"><%= quotation.currencyCode || 'Unspecified' %></td>
+            </tr>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -40,8 +85,8 @@ Currency: <%= quotation.currencyCode || 'Unspecified' %></p>
       <thead>
         <tr>
           <th style="width:45%;">Item &amp; Description</th>
-          <th class="num" style="width:12%;">Qty</th>
-          <th class="num" style="width:21%;">Unit Price</th>
+          <th class="num" style="width:11%;">Qty</th>
+          <th class="num" style="width:22%;">Unit Price</th>
           <th class="num" style="width:22%;">Line Total</th>
         </tr>
       </thead>
@@ -53,7 +98,7 @@ Currency: <%= quotation.currencyCode || 'Unspecified' %></p>
             <tr>
               <td>
                 <strong><%= item.itemName %></strong>
-                <% if (item.description) { %><div style="color:#475569;font-size:9.5px;margin-top:2px;"><%= item.description %></div><% } %>
+                <% if (item.description) { %><div class="item-desc"><%= item.description %></div><% } %>
               </td>
               <td class="num"><%= item.quantity %></td>
               <td class="num"><%= item.unitPriceFormatted %></td>
@@ -65,13 +110,22 @@ Currency: <%= quotation.currencyCode || 'Unspecified' %></p>
     </table>
 
     <div class="totals-wrap">
-      <div class="totals">
-        <div class="row"><span>Subtotal</span><span><%= quotation.subtotalFormatted %></span></div>
+      <table class="totals-table">
+        <tr>
+          <td class="label">Subtotal</td>
+          <td class="val"><%= quotation.subtotalFormatted %></td>
+        </tr>
         <% if (quotation.taxEnabled) { %>
-          <div class="row"><span><%= quotation.taxName %><% if (quotation.taxRateFormatted) { %> (<%= quotation.taxRateFormatted %>%)<% } %></span><span><%= quotation.taxAmountFormatted %></span></div>
+        <tr>
+          <td class="label"><%= quotation.taxName %><% if (quotation.taxRateFormatted) { %> (<%= quotation.taxRateFormatted %>%)<% } %></td>
+          <td class="val"><%= quotation.taxAmountFormatted %></td>
+        </tr>
         <% } %>
-        <div class="row grand"><span>Total</span><span><%= quotation.totalAmountFormatted %></span></div>
-      </div>
+        <tr class="balance">
+          <td class="label">Total</td>
+          <td class="val"><%= quotation.totalAmountFormatted %></td>
+        </tr>
+      </table>
     </div>
 
     <% if (quotation.quotationNotes) { %>

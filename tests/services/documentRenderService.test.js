@@ -76,6 +76,11 @@ describe('documentRenderService (shared A4 templates)', () => {
 
     assert.ok(previewHtml.includes('toolbar'));
     assert.ok(!pdfHtml.includes('class="toolbar"'));
+    assert.ok(!pdfHtml.includes('[object Promise]'));
+    assert.ok(pdfHtml.includes('<style>'));
+    assert.ok(pdfHtml.includes('class="doc-header"'));
+    assert.ok(pdfHtml.includes('class="kv-table"'));
+    assert.ok(pdfHtml.includes('class="totals-table"'));
     assert.ok(pdfHtml.includes('&lt;script&gt;alert('));
     assert.ok(!pdfHtml.includes('<script>'));
     assert.ok(pdfHtml.includes('LKR 118,000.00'));

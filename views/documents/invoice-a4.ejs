@@ -28,15 +28,60 @@
     <div class="grid-2">
       <div class="box">
         <h3>Billed To</h3>
-        <p><strong><%= customer.fullName || '—' %></strong><% if (customer.address) { %>&#10;<%= customer.address %><% } %><% if (customer.phone) { %>&#10;Tel: <%= customer.phone %><% } %><% if (customer.email) { %>&#10;<%= customer.email %><% } %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Customer</td>
+              <td class="kv-value"><strong><%= customer.fullName || '—' %></strong></td>
+            </tr>
+            <% if (customer.address) { %>
+            <tr>
+              <td class="kv-label">Address</td>
+              <td class="kv-value"><%= customer.address %></td>
+            </tr>
+            <% } %>
+            <% if (customer.phone) { %>
+            <tr>
+              <td class="kv-label">Telephone</td>
+              <td class="kv-value"><%= customer.phone %></td>
+            </tr>
+            <% } %>
+            <% if (customer.email) { %>
+            <tr>
+              <td class="kv-label">Email</td>
+              <td class="kv-value"><%= customer.email %></td>
+            </tr>
+            <% } %>
+          </table>
+        </div>
       </div>
+
       <div class="box">
         <h3>Invoice Details</h3>
-        <p>Project: <%= invoice.projectCode %> — <%= invoice.projectName %>
-Issue Date: <%= invoice.invoiceDate %>
-Linked Quotation: <%= invoice.quotationNumber || '—' %>
-Currency: <%= invoice.currencyCode || 'Unspecified' %>
-Issued By: <%= invoice.issuedByName || '—' %></p>
+        <div class="box-body">
+          <table class="kv-table">
+            <tr>
+              <td class="kv-label">Project</td>
+              <td class="kv-value"><strong><%= invoice.projectCode %></strong> — <%= invoice.projectName %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Issue Date</td>
+              <td class="kv-value"><%= invoice.invoiceDate %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Linked Quotation</td>
+              <td class="kv-value"><%= invoice.quotationNumber || '—' %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Currency</td>
+              <td class="kv-value"><%= invoice.currencyCode || 'Unspecified' %></td>
+            </tr>
+            <tr>
+              <td class="kv-label">Issued By</td>
+              <td class="kv-value"><%= invoice.issuedByName || '—' %></td>
+            </tr>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -44,8 +89,8 @@ Issued By: <%= invoice.issuedByName || '—' %></p>
       <thead>
         <tr>
           <th style="width:45%;">Item &amp; Description</th>
-          <th class="num" style="width:12%;">Qty</th>
-          <th class="num" style="width:21%;">Unit Price</th>
+          <th class="num" style="width:11%;">Qty</th>
+          <th class="num" style="width:22%;">Unit Price</th>
           <th class="num" style="width:22%;">Line Total</th>
         </tr>
       </thead>
@@ -57,7 +102,7 @@ Issued By: <%= invoice.issuedByName || '—' %></p>
             <tr>
               <td>
                 <strong><%= item.itemName %></strong>
-                <% if (item.description) { %><div style="color:#475569;font-size:9.5px;margin-top:2px;"><%= item.description %></div><% } %>
+                <% if (item.description) { %><div class="item-desc"><%= item.description %></div><% } %>
               </td>
               <td class="num"><%= item.quantity %></td>
               <td class="num"><%= item.unitPriceFormatted %></td>
@@ -69,33 +114,51 @@ Issued By: <%= invoice.issuedByName || '—' %></p>
     </table>
 
     <% if (invoice.itemsSourceNote) { %>
-      <p style="font-size:9px;color:#64748b;margin-top:-10px;margin-bottom:12px;"><%= invoice.itemsSourceNote %></p>
+      <p class="table-note"><%= invoice.itemsSourceNote %></p>
     <% } %>
 
     <div class="totals-wrap">
-      <div class="totals">
-        <div class="row"><span>Subtotal</span><span><%= invoice.subtotalFormatted %></span></div>
+      <table class="totals-table">
+        <tr>
+          <td class="label">Subtotal</td>
+          <td class="val"><%= invoice.subtotalFormatted %></td>
+        </tr>
         <% if (invoice.taxEnabled) { %>
-          <div class="row"><span><%= invoice.taxName %><% if (invoice.taxRateFormatted) { %> (<%= invoice.taxRateFormatted %>%)<% } %></span><span><%= invoice.taxAmountFormatted %></span></div>
+        <tr>
+          <td class="label"><%= invoice.taxName %><% if (invoice.taxRateFormatted) { %> (<%= invoice.taxRateFormatted %>%)<% } %></td>
+          <td class="val"><%= invoice.taxAmountFormatted %></td>
+        </tr>
         <% } %>
-        <div class="row grand"><span>Invoice Total</span><span><%= invoice.totalAmountFormatted %></span></div>
-        <div class="row"><span>Effective Advance Paid</span><span><%= invoice.effectiveAdvancePaidFormatted %></span></div>
-        <div class="row"><span>Effective Total Paid</span><span><%= invoice.effectiveTotalPaidFormatted %></span></div>
-        <div class="row grand"><span>Outstanding Balance</span><span><%= invoice.balanceAmountFormatted %></span></div>
-      </div>
+        <tr class="grand">
+          <td class="label">Invoice Total</td>
+          <td class="val"><%= invoice.totalAmountFormatted %></td>
+        </tr>
+        <tr>
+          <td class="label">Effective Advance Paid</td>
+          <td class="val"><%= invoice.effectiveAdvancePaidFormatted %></td>
+        </tr>
+        <tr>
+          <td class="label">Effective Total Paid</td>
+          <td class="val"><%= invoice.effectiveTotalPaidFormatted %></td>
+        </tr>
+        <tr class="balance">
+          <td class="label">Outstanding Balance</td>
+          <td class="val"><%= invoice.balanceAmountFormatted %></td>
+        </tr>
+      </table>
     </div>
 
     <% if (invoice.payments && invoice.payments.length > 0) { %>
-      <h3 style="font-size:10px;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:6px;">Payment Ledger</h3>
+      <h3 class="section-heading">Payment Ledger</h3>
       <table class="doc-table">
         <thead>
           <tr>
-            <th>Reference</th>
-            <th>Type</th>
-            <th>Method</th>
-            <th>Date</th>
-            <th class="num">Amount</th>
-            <th>Status</th>
+            <th style="width:22%;">Reference</th>
+            <th style="width:12%;">Type</th>
+            <th style="width:18%;">Method</th>
+            <th style="width:14%;">Date</th>
+            <th class="num" style="width:18%;">Amount</th>
+            <th style="width:16%;">Status</th>
           </tr>
         </thead>
         <tbody>

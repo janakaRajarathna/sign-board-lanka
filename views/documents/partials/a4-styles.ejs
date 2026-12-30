@@ -1,37 +1,58 @@
 <style>
   @page { size: A4; margin: 12mm; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; background: <%= isPdf ? '#ffffff' : '#e2e8f0' %>; font-size: 11px; line-height: 1.45; }
+  body { font-family: 'Geist', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; background: <%= isPdf ? '#ffffff' : '#e2e8f0' %>; font-size: 10.5px; line-height: 1.5; }
   .toolbar { background: #0f172a; color: #fff; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
   .toolbar a { color: #fff; text-decoration: none; background: #2563eb; padding: 6px 14px; border-radius: 4px; font-weight: 600; font-size: 12px; margin-left: 8px; }
   .toolbar a.secondary { background: #334155; }
   .sheet { background: #ffffff; width: <%= isPdf ? '100%' : '210mm' %>; min-height: <%= isPdf ? 'auto' : '297mm' %>; margin: <%= isPdf ? '0' : '20px auto' %>; padding: <%= isPdf ? '0' : '14mm' %>; box-shadow: <%= isPdf ? 'none' : '0 4px 16px rgba(15,23,42,0.12)' %>; }
-  .doc-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; gap: 16px; }
-  .brand-block { display: flex; gap: 12px; align-items: center; }
+
+  .doc-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 14px; margin-bottom: 18px; gap: 16px; }
+  .brand-block { display: flex; gap: 14px; align-items: center; }
   .brand-logo { max-height: 54px; max-width: 140px; object-fit: contain; }
-  .brand-name { font-size: 18px; font-weight: 700; color: #0f172a; }
-  .brand-meta { font-size: 10px; color: #475569; margin-top: 2px; white-space: pre-line; }
-  .doc-badge { text-align: right; }
-  .doc-type { font-size: 18px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #0f172a; }
-  .doc-number { font-size: 12px; font-weight: 600; color: #334155; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; break-inside: avoid; }
-  .box { border: 1px solid #cbd5e1; border-radius: 3px; padding: 10px 12px; background: #f8fafc; }
-  .box h3 { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: #64748b; margin-bottom: 4px; }
-  .box p { font-size: 11px; color: #0f172a; white-space: pre-line; }
-  table.doc-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5px; }
+  .brand-name { font-size: 18px; font-weight: 700; color: #0f172a; line-height: 1.25; }
+  .brand-meta { font-size: 10px; color: #475569; margin-top: 3px; line-height: 1.45; }
+  .doc-badge { text-align: right; flex-shrink: 0; }
+  .doc-type { font-size: 19px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #0f172a; line-height: 1.2; }
+  .doc-number { font-size: 12px; font-weight: 600; color: #334155; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .status-pill { display: inline-block; padding: 2px 9px; border-radius: 3px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; background: #e2e8f0; color: #0f172a; border: 1px solid #cbd5e1; }
+
+  /* Two-column boxed info grid with internal key-value tables */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; break-inside: avoid; }
+  .box { border: 1px solid #cbd5e1; border-radius: 3px; overflow: hidden; background: #f8fafc; }
+  .box h3 { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0f172a; background: #e2e8f0; padding: 6px 12px; border-bottom: 1px solid #cbd5e1; }
+  .box-body { padding: 10px 12px; font-size: 10.5px; color: #0f172a; }
+  .kv-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .kv-table td { padding: 3px 0; vertical-align: top; border: none; }
+  .kv-table td.kv-label { color: #475569; font-weight: 600; width: 108px; padding-right: 10px; white-space: nowrap; }
+  .kv-table td.kv-value { color: #0f172a; }
+
+  /* Main bordered data tables (line items & payment ledger) */
+  table.doc-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 10.5px; border: 1px solid #cbd5e1; }
   table.doc-table thead { display: table-header-group; }
   table.doc-table tr { break-inside: avoid; }
-  table.doc-table th { background: #0f172a; color: #ffffff; text-align: left; padding: 7px 8px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; }
-  table.doc-table td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; vertical-align: top; }
+  table.doc-table th { background: #0f172a; color: #ffffff; text-align: left; padding: 8px 10px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border: 1px solid #0f172a; }
+  table.doc-table td { border: 1px solid #cbd5e1; padding: 8px 10px; vertical-align: top; }
+  table.doc-table tbody tr:nth-child(even) { background: #f8fafc; }
+  .item-desc { color: #475569; font-size: 9.5px; margin-top: 3px; line-height: 1.35; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .totals-wrap { display: flex; justify-content: flex-end; margin-bottom: 16px; break-inside: avoid; }
-  .totals { width: 280px; font-size: 11px; }
-  .totals .row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #e2e8f0; }
-  .totals .row.grand { font-size: 13px; font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; padding: 6px 0; margin-top: 2px; }
-  .warning { border: 1px solid #f59e0b; background: #fffbeb; color: #92400e; padding: 8px 10px; font-size: 10px; margin-bottom: 12px; border-radius: 3px; }
-  .notes { border-left: 3px solid #0f172a; background: #f8fafc; padding: 8px 12px; font-size: 10.5px; margin-bottom: 14px; white-space: pre-wrap; break-inside: avoid; }
-  .preview-frame { border: 1px solid #cbd5e1; padding: 12px; text-align: center; background: #f8fafc; margin-bottom: 14px; break-inside: avoid; }
+  .table-note { font-size: 9px; color: #64748b; margin-top: 4px; margin-bottom: 16px; }
+
+  /* Totals summary table */
+  .totals-wrap { display: flex; justify-content: flex-end; margin-top: 6px; margin-bottom: 22px; break-inside: avoid; }
+  table.totals-table { width: 320px; border-collapse: collapse; border: 1px solid #cbd5e1; font-size: 10.5px; }
+  table.totals-table td { padding: 7px 12px; border: 1px solid #cbd5e1; }
+  table.totals-table td.label { color: #334155; font-weight: 500; text-align: left; }
+  table.totals-table td.val { color: #0f172a; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.totals-table tr.grand td { background: #e2e8f0; color: #0f172a; font-size: 11.5px; font-weight: 700; border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; }
+  table.totals-table tr.balance td { background: #0f172a; color: #ffffff; font-size: 12px; font-weight: 700; border-color: #0f172a; }
+  table.totals-table tr.balance td.label,
+  table.totals-table tr.balance td.val { color: #ffffff; }
+
+  .section-heading { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0f172a; margin-top: 8px; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #cbd5e1; }
+  .warning { border: 1px solid #f59e0b; background: #fffbeb; color: #92400e; padding: 8px 12px; font-size: 10px; margin-bottom: 14px; border-radius: 3px; }
+  .notes { border: 1px solid #cbd5e1; border-left: 3px solid #0f172a; background: #f8fafc; padding: 10px 12px; font-size: 10.5px; margin-bottom: 16px; white-space: pre-wrap; break-inside: avoid; }
+  .preview-frame { border: 1px solid #cbd5e1; padding: 12px; text-align: center; background: #f8fafc; margin-bottom: 16px; break-inside: avoid; }
   .preview-frame img { max-width: 100%; max-height: 160mm; object-fit: contain; }
-  .doc-footer { border-top: 1px solid #cbd5e1; padding-top: 8px; margin-top: 20px; font-size: 9px; color: #64748b; display: flex; justify-content: space-between; break-inside: avoid; }
-  .status-pill { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 9px; font-weight: 700; text-transform: uppercase; background: #e2e8f0; color: #0f172a; }
+  .doc-footer { border-top: 1px solid #cbd5e1; padding-top: 10px; margin-top: 24px; font-size: 9px; color: #64748b; display: flex; justify-content: space-between; align-items: center; gap: 16px; break-inside: avoid; }
 </style>

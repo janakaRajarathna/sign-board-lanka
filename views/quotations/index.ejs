@@ -32,9 +32,14 @@
 <div class="px-space-md lg:px-space-lg py-space-md lg:py-space-lg flex flex-col space-y-space-lg">
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
     <div>
-      <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quotation Management</h1>
+      <div class="flex items-center gap-2 flex-wrap">
+        <h1 class="font-headline-md text-headline-md text-on-surface tracking-tight">Quotation Management</h1>
+        <% if (user && user.role === 'PROJECT_MANAGER') { %>
+          <span class="font-code-tabular text-[10px] uppercase text-outline bg-surface-container-highest px-2 py-0.5 border border-outline-variant/40">View Only</span>
+        <% } %>
+      </div>
       <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
-        Prepare customer quotations from Owner-approved budgets, route for Owner approval, and track acceptance.
+        <%= (user && user.role === 'PROJECT_MANAGER') ? 'View-only access to quotations for your assigned projects.' : 'Prepare customer quotations from Owner-approved budgets, route for Owner approval, and track acceptance.' %>
       </p>
     </div>
   </div>
@@ -52,6 +57,7 @@
   <% } %>
 
   <!-- CREATE DRAFT QUOTATION -->
+  <% if (user && (user.role === 'OWNER' || user.role === 'ACCOUNTS')) { %>
   <div class="bg-surface-container-low border border-outline-variant/30 p-space-md">
     <h2 class="font-headline-sm text-headline-sm text-on-surface mb-space-sm">Create Draft Quotation</h2>
     <% if (eligible.length === 0) { %>
@@ -112,6 +118,7 @@
       </form>
     <% } %>
   </div>
+  <% } %>
 
   <!-- FILTERS -->
   <form method="GET" action="/quotations" class="flex flex-wrap gap-space-sm items-center bg-surface-container-low border border-outline-variant/30 p-space-sm">
