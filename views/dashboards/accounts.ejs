@@ -39,6 +39,11 @@
       badgeClass: 'bg-surface-container-highest text-outline',
       btnClass: 'bg-surface-container-highest hover:bg-primary-container hover:text-on-primary text-on-surface'
     },
+    QUOTATION_PREP: {
+      tag: 'Budget Approved',
+      badgeClass: 'bg-secondary-container text-on-secondary-container font-medium',
+      btnClass: 'bg-primary-container hover:bg-secondary-container text-on-primary'
+    },
     QUOTATION_DRAFT: {
       tag: 'Quotation In Draft',
       badgeClass: 'bg-surface-container-highest text-tertiary',
@@ -436,6 +441,10 @@
     </div>
     <% if (item.taskType === 'BUDGET_PREP' && item.projectId) { %>
     <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/budgets?projectId=<%= encodeURIComponent(item.projectId) %>">
+      <%= item.actionLabel %>
+    </a>
+    <% } else if (item.taskType === 'QUOTATION_PREP' && item.projectId) { %>
+    <a class="inline-flex items-center px-space-md py-space-xs <%= style.btnClass %> font-label-md text-label-md uppercase tracking-wider self-start md:self-auto transition-colors whitespace-nowrap cursor-pointer" href="/quotations?projectId=<%= encodeURIComponent(item.projectId) %>">
       <%= item.actionLabel %>
     </a>
     <% } else if (item.taskType === 'QUOTATION_DRAFT' && item.projectId) { %>

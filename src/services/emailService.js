@@ -160,9 +160,127 @@ async function sendProjectStatusQrEmail({
   };
 }
 
+async function sendCustomerApprovalLinkEmail({
+  toEmail,
+  customerName,
+  projectCode,
+  projectName,
+  resourceType,
+  versionNumber,
+  approvalUrl,
+  expiresAt,
+  qrPngBuffer,
+  transportFactory = null,
+} = {}) {
+  const config = readSmtpConfig();
+  if (!config) {
+    throw new EmailError(
+      'SMTP email is not configured. Set SMTP_HOST, SMTP_PORT, and SMTP_FROM in .env.',
+      { statusCode: 503, code: 'SMTP_NOT_CONFIGURED' }
+    );
+  }
+
+  const recipient = validateRecipientEmail(toEmail);
+  if (!recipient) {
+    throw new EmailError('Please enter a valid customer email address.', {
+      statusCode: 400,
+      code: 'INVALID_RECIPIENT_EMAIL',
+    });
+  }
+
+  if (typeof approvalUrl !== 'string' || !/^https?:\/\//i.test(approvalUrl)) {
+    throw new EmailError('A valid approval URL is required.', { statusCode: 400 });
+  }
+
+  const safeCode = String(projectCode || '').replace(/[\r\n]/g, ' ').trim();
+  const safeName = String(projectName || '').replace(/[\r\n]/g, ' ').trim();
+  const safeCustomer = String(customerName || 'Customer').replace(/[\r\n]/g, ' ').trim();
+  const safeResource = String(resourceType || 'PROJECT').replace(/[\r\n]/g, ' ').trim().toUpperCase();
+  const label = safeResource === 'PROJECT'
+    ? 'Project Documents (Design, Quotation & Invoice)'
+    : `${safeResource}${versionNumber ? ` v${versionNumber}` : ''}`;
+  const expiryText = expiresAt ? new Date(expiresAt).toLocaleString('en-GB') : null;
+
+  const subject = safeCode
+    ? `Customer Approval Required — ${safeCode}${safeName ? ` (${safeName})` : ''}`
+    : 'Customer Approval Required — Sign Board Lanka';
+
+  const text = [
+    `Hello ${safeCustomer},`,
+    '',
+    `Please review and submit your approval for ${label}${safeCode ? ` on project ${safeCode}${safeName ? ` (${safeName})` : ''}` : ''}.`,
+    'Open the secure link below or scan the attached QR code:',
+    '',
+    approvalUrl,
+    expiryText ? `Link expires: ${expiryText}` : '',
+    '',
+    'Thank you,',
+    'Sign Board Lanka',
+  ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === '')).join('\n');
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; max-width: 560px; line-height: 1.5;">
+      <p>Hello <strong>${escapeHtml(safeCustomer)}</strong>,</p>
+      <p>Please review and submit your approval for <strong>${escapeHtml(label)}</strong>${safeCode ? ` on project <strong>${escapeHtml(safeCode)}</strong>${safeName ? ` (${escapeHtml(safeName)})` : ''}` : ''}.</p>
+      <p>Scan the QR code below or open the secure link to review and respond:</p>
+      ${qrPngBuffer ? '<p style="margin: 16px 0;"><img src="cid:customer-approval-qr" alt="Customer Approval QR Code" width="180" height="180" style="border: 1px solid #cbd5e1; padding: 8px; background: #ffffff;"></p>' : ''}
+      <p><a href="${escapeHtml(approvalUrl)}" style="display: inline-block; padding: 10px 16px; background: #0f172a; color: #ffffff; text-decoration: none; border-radius: 4px; font-weight: 600;">Review &amp; Approve Now</a></p>
+      <p style="font-size: 12px; color: #475569;">Or copy this link: ${escapeHtml(approvalUrl)}</p>
+      ${expiryText ? `<p style="font-size: 12px; color: #64748b;">This link expires on: ${escapeHtml(expiryText)}</p>` : ''}
+      <p style="font-size: 12px; color: #64748b;">Sign Board Lanka</p>
+    </div>
+  `;
+
+  const attachments = qrPngBuffer
+    ? [
+        {
+          filename: `customer-approval-${(safeCode || 'qr').replace(/[^A-Za-z0-9_-]/g, '_')}.png`,
+          content: qrPngBuffer,
+          cid: 'customer-approval-qr',
+          contentType: 'image/png',
+        },
+      ]
+    : [];
+
+  const transporter = typeof transportFactory === 'function'
+    ? transportFactory(config)
+    : nodemailer.createTransport({
+        host: config.host,
+        port: config.port,
+        secure: config.secure,
+        auth: config.auth,
+      });
+
+  let info;
+  try {
+    info = await transporter.sendMail({
+      from: config.from,
+      to: recipient,
+      subject,
+      text,
+      html,
+      attachments,
+    });
+  } catch (err) {
+    if (err && (err.code === 'EAUTH' || err.responseCode === 535)) {
+      throw new EmailError(
+        'SMTP authentication failed (535). Check SMTP_USER and SMTP_PASS (for Gmail, use a 16-character App Password).',
+        { statusCode: 502, code: 'SMTP_AUTH_FAILED' }
+      );
+    }
+    throw err;
+  }
+
+  return {
+    messageId: info && info.messageId ? info.messageId : null,
+    recipient,
+  };
+}
+
 module.exports = {
   EmailError,
   isSmtpConfigured,
   validateRecipientEmail,
   sendProjectStatusQrEmail,
+  sendCustomerApprovalLinkEmail,
 };

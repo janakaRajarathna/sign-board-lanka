@@ -447,12 +447,63 @@ async function verifyInstallation({ userId, role, installationId } = {}) {
       [parsedId, actorId]
     );
 
-    return mapInstallationRow({
+    const mapped = mapInstallationRow({
       ...res.rows[0],
       project_code: existing.project_code,
       project_name: existing.project_name,
       project_status: existing.project_status,
     });
+
+    // Auto-advance Stage 7 (INSTALLATION) -> Stage 8 (FINAL_PAYMENT_AND_COMPLETION)
+    // once all non-cancelled installations for the project are COMPLETED and OWNER-verified.
+    const projStageRes = await client.query(
+      `SELECT p.project_id, p.project_status, ps.stage_order,
+              COUNT(*) FILTER (WHERE i.installation_status = 'COMPLETED') AS completed_count,
+              COUNT(*) FILTER (WHERE i.installation_status = 'INCOMPLETE') AS incomplete_count,
+              COUNT(*) FILTER (
+                WHERE i.installation_status = 'COMPLETED'
+                  AND (i.verified_by IS NULL OR i.verified_at IS NULL)
+              ) AS unverified_count
+         FROM public.projects p
+         JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
+         LEFT JOIN public.installations i ON i.project_id = p.project_id
+        WHERE p.project_id = $1
+        GROUP BY p.project_id, p.project_status, ps.stage_order`,
+      [Number(existing.project_id)]
+    );
+    const projStage = projStageRes.rows[0];
+    if (
+      projStage &&
+      projStage.project_status === 'ACTIVE' &&
+      Number(projStage.stage_order) === 7 &&
+      Number(projStage.completed_count) > 0 &&
+      Number(projStage.incomplete_count) === 0 &&
+      Number(projStage.unverified_count) === 0
+    ) {
+      const stage8Res = await client.query(
+        `SELECT stage_id
+           FROM public.project_stages
+          WHERE stage_order = 8
+            AND is_active = TRUE
+          LIMIT 1`
+      );
+      const stage8Id = stage8Res.rows[0]?.stage_id;
+      if (stage8Id) {
+        await client.query(
+          'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+          [
+            Number(existing.project_id),
+            actorId,
+            Number(stage8Id),
+            false,
+            'All installations completed and Owner-verified. Advancing to Final Payment & Completion.',
+          ]
+        );
+        mapped.stageAdvanced = true;
+      }
+    }
+
+    return mapped;
   });
 }
 

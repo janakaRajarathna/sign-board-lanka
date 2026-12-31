@@ -91,51 +91,96 @@ async function recordQualityCheck({ userId, role, projectId, result, remarks, ch
     });
   }
 
-  const projectRes = await db.query(
-    `SELECT p.project_id, p.project_code, p.project_name, p.project_status,
-            EXISTS (
-              SELECT 1 FROM public.project_assignments pa
-              WHERE pa.project_id = p.project_id
-                AND pa.user_id = $2
-                AND pa.ended_at IS NULL
-            ) AS is_assigned
-       FROM public.projects p
-      WHERE p.project_id = $1`,
-    [parsedProjectId, actorId]
-  );
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.current_user_id', $1, true)", [String(actorId)]);
 
-  const project = projectRes.rows[0];
-  if (!project) {
-    throw new QualityCheckError('Project not found.', { statusCode: 404 });
-  }
-  if (role === 'PROJECT_MANAGER' && !project.is_assigned) {
-    throw new QualityCheckError('Forbidden: you are not assigned to this project.', { statusCode: 403 });
-  }
-  if (project.project_status !== 'ACTIVE') {
-    throw new QualityCheckError(`Cannot record quality check for a ${project.project_status} project.`, {
-      statusCode: 409,
-    });
-  }
+    const projectRes = await client.query(
+      `SELECT p.project_id, p.project_code, p.project_name, p.project_status,
+              ps.stage_order,
+              EXISTS (
+                SELECT 1 FROM public.project_assignments pa
+                WHERE pa.project_id = p.project_id
+                  AND pa.user_id = $2
+                  AND pa.ended_at IS NULL
+              ) AS is_assigned
+         FROM public.projects p
+         LEFT JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
+        WHERE p.project_id = $1
+        FOR UPDATE OF p`,
+      [parsedProjectId, actorId]
+    );
 
-  const insertRes = await db.query(
-    `INSERT INTO public.quality_checks (project_id, checked_by, check_date, result, remarks)
-     VALUES ($1, $2, CURRENT_TIMESTAMP, $3, $4)
-     RETURNING quality_check_id, project_id, checked_by, check_date, result, remarks, created_at`,
-    [parsedProjectId, actorId, normalizedResult, remarksCheck.value]
-  );
+    const project = projectRes.rows[0];
+    if (!project) {
+      await client.query('ROLLBACK');
+      throw new QualityCheckError('Project not found.', { statusCode: 404 });
+    }
+    if (role === 'PROJECT_MANAGER' && !project.is_assigned) {
+      await client.query('ROLLBACK');
+      throw new QualityCheckError('Forbidden: you are not assigned to this project.', { statusCode: 403 });
+    }
+    if (project.project_status !== 'ACTIVE') {
+      await client.query('ROLLBACK');
+      throw new QualityCheckError(`Cannot record quality check for a ${project.project_status} project.`, {
+        statusCode: 409,
+      });
+    }
 
-  const row = insertRes.rows[0];
-  return {
-    qualityCheckId: Number(row.quality_check_id),
-    projectId: Number(row.project_id),
-    projectCode: project.project_code,
-    projectName: project.project_name,
-    checkedBy: Number(row.checked_by),
-    checkDate: row.check_date,
-    result: row.result,
-    remarks: row.remarks || null,
-    createdAt: row.created_at,
-  };
+    const insertRes = await client.query(
+      `INSERT INTO public.quality_checks (project_id, checked_by, check_date, result, remarks)
+       VALUES ($1, $2, CURRENT_TIMESTAMP, $3, $4)
+       RETURNING quality_check_id, project_id, checked_by, check_date, result, remarks, created_at`,
+      [parsedProjectId, actorId, normalizedResult, remarksCheck.value]
+    );
+
+    let stageAdvanced = false;
+    if (normalizedResult === 'PASS' && Number(project.stage_order) === 6) {
+      const stage7Res = await client.query(
+        `SELECT stage_id
+           FROM public.project_stages
+          WHERE stage_order = 7
+            AND is_active = TRUE
+          LIMIT 1`
+      );
+      const stage7Id = stage7Res.rows[0]?.stage_id;
+      if (stage7Id) {
+        await client.query(
+          'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+          [
+            parsedProjectId,
+            actorId,
+            Number(stage7Id),
+            false,
+            'Quality check passed. Advancing to Installation.',
+          ]
+        );
+        stageAdvanced = true;
+      }
+    }
+
+    await client.query('COMMIT');
+
+    const row = insertRes.rows[0];
+    return {
+      qualityCheckId: Number(row.quality_check_id),
+      projectId: Number(row.project_id),
+      projectCode: project.project_code,
+      projectName: project.project_name,
+      checkedBy: Number(row.checked_by),
+      checkDate: row.check_date,
+      result: row.result,
+      remarks: row.remarks || null,
+      createdAt: row.created_at,
+      stageAdvanced,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 async function listEligibleProjectsForQc({ userId, role } = {}) {

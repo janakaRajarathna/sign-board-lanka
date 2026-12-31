@@ -42,6 +42,61 @@
       </div>
     </div>
   </div>
+
+  <!-- SEND EMAIL TO CUSTOMER -->
+  <div class="bg-surface-container-low border border-outline-variant/30 p-space-md space-y-space-sm">
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      <div>
+        <h2 class="font-headline-sm text-headline-sm text-on-surface">Send Approval Link by Email</h2>
+        <p class="font-body-sm text-on-surface-variant">
+          Email the approval link and embedded QR code directly to the customer.
+        </p>
+      </div>
+      <% if (typeof smtpConfigured !== 'undefined' && !smtpConfigured) { %>
+        <span class="px-2 py-0.5 bg-error-container text-on-error-container font-label-sm uppercase">SMTP Not Configured</span>
+      <% } %>
+    </div>
+
+    <% if (typeof emailSent !== 'undefined' && emailSent) { %>
+      <div class="p-space-sm bg-secondary-container text-on-secondary-container border border-secondary/40 font-body-sm">
+        Approval email sent to <strong><%= emailRecipient %></strong>.
+      </div>
+    <% } %>
+
+    <% if (typeof emailError !== 'undefined' && emailError) { %>
+      <div class="p-space-sm bg-error-container text-on-error-container border border-error/40 font-body-sm" role="alert">
+        <%= emailError %>
+      </div>
+    <% } %>
+
+    <form method="POST" action="/approval-links/email" class="flex flex-col sm:flex-row gap-space-sm items-stretch sm:items-end">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="resourceType" value="<%= link.resourceType %>">
+      <input type="hidden" name="projectId" value="<%= link.projectId || '' %>">
+      <input type="hidden" name="designId" value="<%= link.designId || '' %>">
+      <input type="hidden" name="quotationId" value="<%= link.quotationId || '' %>">
+      <input type="hidden" name="invoiceId" value="<%= link.invoiceId || '' %>">
+      <input type="hidden" name="versionNumber" value="<%= link.versionNumber || 1 %>">
+      <input type="hidden" name="expiresAt" value="<%= link.expiresAt || '' %>">
+      <input type="hidden" name="approvalUrl" value="<%= link.approvalUrl %>">
+      <div class="flex-1">
+        <label for="approvalEmailTo" class="block font-label-sm uppercase text-outline mb-1">Customer Email Address</label>
+        <input
+          id="approvalEmailTo"
+          name="toEmail"
+          type="email"
+          required
+          value="<%= typeof customerEmail !== 'undefined' && customerEmail ? customerEmail : '' %>"
+          placeholder="customer@example.com"
+          class="w-full h-10 px-3 bg-surface-container-lowest border border-outline-variant/60 text-on-surface"
+        >
+      </div>
+      <button type="submit" class="h-10 px-5 bg-primary-container hover:bg-secondary-container text-on-primary-container font-label-md uppercase cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5">
+        <span class="material-symbols-outlined text-[18px]">mail</span>
+        <span>Send Email</span>
+      </button>
+    </form>
+  </div>
 </div>
 
 <%- include('../partials/project-shell-end') %>
