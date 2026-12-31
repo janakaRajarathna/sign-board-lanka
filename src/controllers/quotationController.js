@@ -166,6 +166,25 @@ async function getQuotations(req, res, next) {
       return res.json({ data, eligibleBudgets });
     }
 
+    const preselectedBudgetId = parsePositiveInteger(req.query && req.query.budgetId);
+    const preselectedProjectId = parsePositiveInteger(req.query && req.query.projectId);
+    let formValues = {};
+    if (Array.isArray(eligibleBudgets) && eligibleBudgets.length > 0) {
+      let match = null;
+      if (preselectedBudgetId) {
+        match = eligibleBudgets.find((b) => Number(b.budgetId) === preselectedBudgetId) || null;
+      }
+      if (!match && preselectedProjectId) {
+        match = eligibleBudgets.find((b) => Number(b.projectId) === preselectedProjectId) || null;
+      }
+      if (match) {
+        formValues = {
+          budgetId: String(match.budgetId),
+          projectId: String(match.projectId),
+        };
+      }
+    }
+
     return res.render('quotations/index', {
       user,
       csrfToken: generateToken(req),
@@ -173,7 +192,7 @@ async function getQuotations(req, res, next) {
       eligibleBudgets,
       quotationError: null,
       fieldErrors: {},
-      formValues: {},
+      formValues,
       flashMessage: consumeFlash(req),
     });
   } catch (err) {

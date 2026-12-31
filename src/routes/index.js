@@ -80,6 +80,13 @@ router.post(
 );
 
 router.post(
+  '/approval-links/email',
+  requireAuth,
+  requireRole('OWNER', 'ACCOUNTS'),
+  approvalLinkController.postSendApprovalLinkEmail
+);
+
+router.post(
   '/approval-links/:linkId/revoke',
   requireAuth,
   requireRole('OWNER', 'ACCOUNTS'),

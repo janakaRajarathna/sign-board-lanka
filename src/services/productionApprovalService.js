@@ -153,10 +153,11 @@ async function createProductionApproval({ userId, userRole, projectId, reason } 
     async (client, trustedActorId) => {
       // 1. Lock the project row first (FOR UPDATE)
       const projectRes = await client.query(
-        `SELECT project_id, project_status
-           FROM public.projects
-          WHERE project_id = $1
-          FOR UPDATE`,
+        `SELECT p.project_id, p.project_status, p.current_stage_id, ps.stage_order
+           FROM public.projects p
+           LEFT JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
+          WHERE p.project_id = $1
+          FOR UPDATE OF p`,
         [parsedProjectId]
       );
       const project = projectRes.rows[0];
@@ -271,7 +272,34 @@ async function createProductionApproval({ userId, userRole, projectId, reason } 
         ]
       );
 
-      return mapProductionApprovalRow(insertRes.rows[0]);
+      const mapped = mapProductionApprovalRow(insertRes.rows[0]);
+
+      // 7. Auto-advance Stage 5 (ADVANCE_PAYMENT) -> Stage 6 (PRODUCTION_AND_QUALITY)
+      if (Number(project.stage_order) === 5) {
+        const stage6Res = await client.query(
+          `SELECT stage_id
+             FROM public.project_stages
+            WHERE stage_order = 6
+              AND is_active = TRUE
+            LIMIT 1`
+        );
+        const stage6Id = stage6Res.rows[0]?.stage_id;
+        if (stage6Id) {
+          await client.query(
+            'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+            [
+              parsedProjectId,
+              trustedActorId,
+              Number(stage6Id),
+              false,
+              `Special production approval granted by Owner: ${cleanReason}`,
+            ]
+          );
+          mapped.stageAdvanced = true;
+        }
+      }
+
+      return mapped;
     },
     'Unable to create special production approval.'
   );

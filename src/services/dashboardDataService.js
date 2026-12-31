@@ -147,16 +147,56 @@ async function getOwnerDashboardData() {
       LIMIT 10;
     `;
 
+    const pendingDesignApprovalsQuery = `
+      SELECT
+        dv.design_id,
+        dv.project_id,
+        p.project_code,
+        p.project_name,
+        c.full_name AS customer_name,
+        dv.version_number,
+        dv.original_filename,
+        dv.created_at
+      FROM design_versions dv
+      JOIN projects p ON dv.project_id = p.project_id
+      JOIN customers c ON p.customer_id = c.customer_id
+      WHERE dv.approval_status = 'PENDING'
+      ORDER BY dv.created_at ASC;
+    `;
+
+    const pendingQuotationApprovalsQuery = `
+      SELECT
+        q.quotation_id,
+        q.project_id,
+        p.project_code,
+        p.project_name,
+        c.full_name AS customer_name,
+        q.quotation_number,
+        q.version_number,
+        COALESCE(q.total_amount, 0)::numeric AS total_amount,
+        q.currency_code,
+        q.created_at
+      FROM quotations q
+      JOIN projects p ON q.project_id = p.project_id
+      JOIN customers c ON p.customer_id = c.customer_id
+      WHERE q.quotation_status = 'PENDING'
+      ORDER BY q.created_at ASC;
+    `;
+
     const [
       kpiResult,
       stageResult,
       approvalsResult,
+      designApprovalsResult,
+      quotationApprovalsResult,
       projectsResult,
       activityResult,
     ] = await Promise.all([
       db.query(kpiQuery),
       db.query(stageDistributionQuery),
       db.query(pendingApprovalsQuery),
+      db.query(pendingDesignApprovalsQuery),
+      db.query(pendingQuotationApprovalsQuery),
       db.query(recentProjectsQuery),
       db.query(recentActivityQuery),
     ]);
@@ -190,6 +230,36 @@ async function getOwnerDashboardData() {
       createdAt: row.created_at,
     }));
 
+    const pendingDesignApprovals = (designApprovalsResult?.rows || []).map((row) => ({
+      designId: Number(row.design_id),
+      projectId: Number(row.project_id),
+      projectCode: row.project_code,
+      projectName: row.project_name,
+      customerName: row.customer_name,
+      versionNumber: Number(row.version_number),
+      originalFilename: row.original_filename || null,
+      createdAt: row.created_at,
+    }));
+
+    const pendingQuotationApprovals = (quotationApprovalsResult?.rows || []).map((row) => ({
+      quotationId: Number(row.quotation_id),
+      projectId: Number(row.project_id),
+      projectCode: row.project_code,
+      projectName: row.project_name,
+      customerName: row.customer_name,
+      quotationNumber: row.quotation_number || `QT-${row.quotation_id}`,
+      versionNumber: Number(row.version_number),
+      totalAmount: Number(row.total_amount) || 0,
+      currencyCode: row.currency_code || 'LKR',
+      createdAt: row.created_at,
+    }));
+
+    const kpiPendingTotal =
+      (Number(kpiRow.pending_approvals_count) || 0) +
+      pendingDesignApprovals.length +
+      pendingQuotationApprovals.length;
+    kpis.pendingApprovalsCount = kpiPendingTotal;
+
     const recentProjects = (projectsResult?.rows || []).map((row) => ({
       projectId: Number(row.project_id),
       projectCode: row.project_code,
@@ -220,6 +290,8 @@ async function getOwnerDashboardData() {
       kpis,
       stageDistribution,
       pendingApprovals,
+      pendingDesignApprovals,
+      pendingQuotationApprovals,
       recentProjects,
       recentActivity,
     };
@@ -603,6 +675,7 @@ async function getPmDashboardData(pmUserId) {
  *   - effectivePaymentCountThisMonth: count of non-reversed payments in current calendar month.
  * - Identifies actionable financial tasks:
  *   - BUDGET_PREP: Active Stage 4 project without a budget.
+ *   - QUOTATION_PREP: Active Stage 4 project with an APPROVED budget and no active quotation.
  *   - QUOTATION_DRAFT: Active Stage 4 project with DRAFT quotation (latest version only).
  *   - COLLECT_ADVANCE: Active Stage 5 project with ACCEPTED quotation (before or after invoice) where effective advance < 30% of tax-inclusive quotation total.
  *   - ISSUE_FINAL_INVOICE: Active project with ACCEPTED quotation, no invoice, >= 1 non-cancelled installation, all non-cancelled installations COMPLETED and OWNER-verified.
@@ -694,6 +767,37 @@ async function getAccountsDashboardData() {
         WHERE p.project_status = 'ACTIVE'
           AND ps.stage_order = 4
           AND NOT EXISTS (SELECT 1 FROM budgets b WHERE b.project_id = p.project_id)
+      )
+      UNION ALL
+      (
+        SELECT
+          'TASK-QUOTE-PREP-' || p.project_id AS task_id,
+          'QUOTATION_PREP' AS task_type,
+          p.project_id,
+          p.project_code,
+          p.project_name,
+          c.full_name AS customer_name,
+          'Budget v' || b.version_number || ' approved. Ready to prepare customer quotation.' AS description,
+          'Prepare Quotation' AS action_label,
+          COALESCE(b.approved_at, b.created_at) AS priority_date
+        FROM projects p
+        JOIN customers c ON p.customer_id = c.customer_id
+        JOIN project_stages ps ON p.current_stage_id = ps.stage_id
+        JOIN LATERAL (
+          SELECT b_sub.budget_id, b_sub.version_number, b_sub.approved_at, b_sub.created_at
+          FROM budgets b_sub
+          WHERE b_sub.project_id = p.project_id
+            AND b_sub.approval_status = 'APPROVED'
+          ORDER BY b_sub.version_number DESC
+          LIMIT 1
+        ) b ON TRUE
+        WHERE p.project_status = 'ACTIVE'
+          AND ps.stage_order = 4
+          AND NOT EXISTS (
+            SELECT 1 FROM quotations q_sub
+            WHERE q_sub.project_id = p.project_id
+              AND q_sub.quotation_status IN ('DRAFT', 'PENDING', 'APPROVED', 'SENT', 'ACCEPTED')
+          )
       )
       UNION ALL
       (

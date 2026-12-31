@@ -12,6 +12,13 @@ const { FinanceError } = financeFoundationService;
 
 const ALLOWED_PAYMENT_ROLES = Object.freeze(['OWNER', 'ACCOUNTS']);
 const MAX_TOTAL_SCALED = 99999999999999n; // NUMERIC(14,2)
+const STAGE_ADVANCE_PAYMENT_ORDER = 5;
+const STAGE_PRODUCTION_ORDER = 6;
+const STAGE_FINAL_PAYMENT_ORDER = 8;
+
+function computeRequiredAdvanceScaled(quotationTotalScaled) {
+  return (quotationTotalScaled * 30n + 50n) / 100n;
+}
 
 function isAuthorizedPaymentRole(role) {
   return role === 'OWNER' || role === 'ACCOUNTS';
@@ -192,10 +199,11 @@ async function createPayment({
     async (client, trustedActorId) => {
       // 1. Lock the project row first (FOR UPDATE)
       const projectRes = await client.query(
-        `SELECT project_id, project_status
-           FROM public.projects
-          WHERE project_id = $1
-          FOR UPDATE`,
+        `SELECT p.project_id, p.project_status, p.current_stage_id, ps.stage_order
+           FROM public.projects p
+           LEFT JOIN public.project_stages ps ON ps.stage_id = p.current_stage_id
+          WHERE p.project_id = $1
+          FOR UPDATE OF p`,
         [clean.projectId]
       );
 
@@ -446,6 +454,90 @@ async function createPayment({
           receivedBy: mapped.receivedBy,
         },
       });
+
+      // 8. Auto-advance Stage 5 (ADVANCE_PAYMENT) -> Stage 6 (PRODUCTION_AND_QUALITY)
+      // when cumulative effective ADVANCE payments meet or exceed 30% of the accepted quotation total.
+      if (Number(project.stage_order) === STAGE_ADVANCE_PAYMENT_ORDER && clean.paymentType === 'ADVANCE') {
+        const acceptedQuotationTotalScaled = parseScaledDecimal(acceptedQuotation.total_amount, {
+          allowZero: true,
+          maxScaled: MAX_TOTAL_SCALED,
+        });
+        if (acceptedQuotationTotalScaled !== null) {
+          const requiredAdvanceScaled = computeRequiredAdvanceScaled(acceptedQuotationTotalScaled);
+          const effectiveAdvanceRes = await client.query(
+            'SELECT public.get_project_effective_advance_total($1) AS effective_advance_total',
+            [clean.projectId]
+          );
+          const effectiveAdvanceScaled = parseScaledDecimal(
+            effectiveAdvanceRes.rows[0]?.effective_advance_total,
+            { allowZero: true, maxScaled: MAX_TOTAL_SCALED }
+          );
+
+          if (effectiveAdvanceScaled !== null && effectiveAdvanceScaled >= requiredAdvanceScaled) {
+            const stage6Res = await client.query(
+              `SELECT stage_id
+                 FROM public.project_stages
+                WHERE stage_order = $1
+                  AND is_active = TRUE
+                LIMIT 1`,
+              [STAGE_PRODUCTION_ORDER]
+            );
+            const stage6Id = stage6Res.rows[0]?.stage_id;
+            if (stage6Id) {
+              await client.query(
+                'SELECT public.change_project_stage($1, $2, $3, $4, $5)',
+                [
+                  clean.projectId,
+                  trustedActorId,
+                  Number(stage6Id),
+                  false,
+                  `Advance payment threshold (30%) met with ${mapped.paymentNumber || 'payment'}.`,
+                ]
+              );
+              mapped.stageAdvanced = true;
+            }
+          }
+        }
+      }
+
+      // 9. Auto-complete the project when in Stage 8 (FINAL_PAYMENT_AND_COMPLETION)
+      // and this payment brings effective paid total to match the invoice total,
+      // with all non-cancelled installations completed and Owner-verified.
+      if (
+        invoice &&
+        Number(project.stage_order) === STAGE_FINAL_PAYMENT_ORDER &&
+        (effectivePaidScaled + clean.amountScaled) === limitTotalScaled
+      ) {
+        const instCheckRes = await client.query(
+          `SELECT COUNT(*) FILTER (WHERE installation_status = 'COMPLETED') AS completed_count,
+                  COUNT(*) FILTER (WHERE installation_status = 'INCOMPLETE') AS incomplete_count,
+                  COUNT(*) FILTER (
+                    WHERE installation_status = 'COMPLETED'
+                      AND (verified_by IS NULL OR verified_at IS NULL)
+                  ) AS unverified_count
+             FROM public.installations
+            WHERE project_id = $1`,
+          [clean.projectId]
+        );
+        const inst = instCheckRes.rows[0];
+        if (
+          inst &&
+          Number(inst.completed_count) > 0 &&
+          Number(inst.incomplete_count) === 0 &&
+          Number(inst.unverified_count) === 0
+        ) {
+          await client.query(
+            'SELECT public.change_project_status($1, $2, $3, $4)',
+            [
+              clean.projectId,
+              trustedActorId,
+              'COMPLETED',
+              `Final payment received in full (${mapped.paymentNumber || 'payment'}). Project completed.`,
+            ]
+          );
+          mapped.projectCompleted = true;
+        }
+      }
 
       return mapped;
     },

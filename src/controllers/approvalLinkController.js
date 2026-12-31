@@ -2,6 +2,9 @@
 
 const approvalLinkService = require('../services/approvalLinkService');
 const { ApprovalLinkError } = approvalLinkService;
+const projectService = require('../services/projectService');
+const emailService = require('../services/emailService');
+const qrService = require('../services/qrService');
 const { generateToken } = require('../middleware/csrfProtection');
 
 function wantsJson(req) {
@@ -102,10 +105,34 @@ async function postCreateApprovalLink(req, res) {
       return res.status(201).json(created);
     }
 
+    let customerEmail = '';
+    let customerName = '';
+    let projectCode = '';
+    let projectName = '';
+    try {
+      const proj = await projectService.getProjectDetails(created.projectId);
+      if (proj) {
+        projectCode = proj.projectCode || '';
+        projectName = proj.projectName || '';
+        customerEmail = (proj.customer && proj.customer.email) || '';
+        customerName = (proj.customer && proj.customer.fullName) || '';
+      }
+    } catch (_err) {
+      // Non-fatal: still display the one-time approval link & QR
+    }
+
     return res.status(201).render('approval-links/created', {
       user,
       csrfToken: generateToken(req),
       link: created,
+      customerEmail,
+      customerName,
+      projectCode,
+      projectName,
+      smtpConfigured: emailService.isSmtpConfigured(),
+      emailSent: false,
+      emailRecipient: null,
+      emailError: null,
     });
   } catch (err) {
     return handleError(req, res, err);
@@ -185,10 +212,154 @@ async function getResourceApprovalLinks(req, res) {
   }
 }
 
+async function postSendApprovalLinkEmail(req, res) {
+  try {
+    const user = getUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const body = req.body || {};
+    const resourceType = String(body.resourceType || 'PROJECT').trim().toUpperCase();
+    const projectId = body.projectId ? String(body.projectId).trim() : '';
+    const designId = body.designId ? String(body.designId).trim() : null;
+    const quotationId = body.quotationId ? String(body.quotationId).trim() : null;
+    const invoiceId = body.invoiceId ? String(body.invoiceId).trim() : null;
+    const versionNumber = body.versionNumber ? Number(body.versionNumber) : null;
+    const expiresAt = body.expiresAt ? String(body.expiresAt).trim() : null;
+    const approvalUrl = typeof body.approvalUrl === 'string' ? body.approvalUrl.trim() : '';
+    const toEmail = typeof body.toEmail === 'string' ? body.toEmail.trim() : '';
+
+    // Strictly validate approvalUrl belongs to this app's origin and /approve/ path
+    let expectedOrigin;
+    try {
+      expectedOrigin = new URL(deriveBaseUrl(req)).origin;
+    } catch (_err) {
+      expectedOrigin = null;
+    }
+
+    let parsedApprovalUrl = null;
+    try {
+      parsedApprovalUrl = new URL(approvalUrl);
+    } catch (_err) {
+      parsedApprovalUrl = null;
+    }
+
+    if (
+      !parsedApprovalUrl ||
+      !expectedOrigin ||
+      parsedApprovalUrl.origin !== expectedOrigin ||
+      !/^\/approve\/[A-Za-z0-9_-]+$/.test(parsedApprovalUrl.pathname)
+    ) {
+      const msg = 'Invalid approval URL for email delivery.';
+      if (wantsJson(req)) {
+        return res.status(400).json({ error: msg });
+      }
+      return res.status(400).type('html').send(msg);
+    }
+
+    const safeApprovalUrl = parsedApprovalUrl.toString();
+    const [qrDataUrl, qrPngBuffer] = await Promise.all([
+      qrService.generateQrDataUrl(safeApprovalUrl),
+      qrService.generateQrPngBuffer(safeApprovalUrl),
+    ]);
+
+    let customerName = '';
+    let projectCode = '';
+    let projectName = '';
+    let defaultEmail = toEmail;
+    if (projectId && /^[1-9]\d*$/.test(projectId)) {
+      try {
+        const proj = await projectService.getProjectDetails(projectId);
+        if (proj) {
+          projectCode = proj.projectCode || '';
+          projectName = proj.projectName || '';
+          customerName = (proj.customer && proj.customer.fullName) || '';
+          if (!defaultEmail && proj.customer && proj.customer.email) {
+            defaultEmail = proj.customer.email;
+          }
+        }
+      } catch (_err) {
+        // Proceed with provided email if lookup fails
+      }
+    }
+
+    const link = {
+      resourceType,
+      projectId,
+      designId,
+      quotationId,
+      invoiceId,
+      versionNumber: versionNumber || 1,
+      expiresAt,
+      approvalUrl: safeApprovalUrl,
+      qrDataUrl,
+    };
+
+    try {
+      const sent = await emailService.sendCustomerApprovalLinkEmail({
+        toEmail: defaultEmail,
+        customerName,
+        projectCode,
+        projectName,
+        resourceType,
+        versionNumber: versionNumber || 1,
+        approvalUrl: safeApprovalUrl,
+        expiresAt,
+        qrPngBuffer,
+      });
+
+      if (wantsJson(req)) {
+        return res.status(200).json({ sent: true, recipient: sent.recipient, messageId: sent.messageId });
+      }
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      return res.status(200).render('approval-links/created', {
+        user,
+        csrfToken: generateToken(req),
+        link,
+        customerEmail: sent.recipient,
+        customerName,
+        projectCode,
+        projectName,
+        smtpConfigured: emailService.isSmtpConfigured(),
+        emailSent: true,
+        emailRecipient: sent.recipient,
+        emailError: null,
+      });
+    } catch (err) {
+      if (err && err.name === 'EmailError') {
+        const status = err.statusCode || 400;
+        if (wantsJson(req)) {
+          return res.status(status).json({ error: err.message });
+        }
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        return res.status(status).render('approval-links/created', {
+          user,
+          csrfToken: generateToken(req),
+          link,
+          customerEmail: defaultEmail,
+          customerName,
+          projectCode,
+          projectName,
+          smtpConfigured: emailService.isSmtpConfigured(),
+          emailSent: false,
+          emailRecipient: null,
+          emailError: err.message,
+        });
+      }
+      throw err;
+    }
+  } catch (err) {
+    return handleError(req, res, err);
+  }
+}
+
 module.exports = {
   postCreateApprovalLink,
   postRevokeApprovalLink,
   postAcknowledgeDecision,
+  postSendApprovalLinkEmail,
   getResourceApprovalLinks,
   isSafeInternalPath,
   getSafeBackRedirect,
