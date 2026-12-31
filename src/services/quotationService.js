@@ -754,7 +754,7 @@ async function importBudgetItemsToQuotation({ userId, role, quotationId } = {}) 
   return runActorTx(actorId, async (client) => {
     const q = await lockDraftQuotationForMutation(client, parsedId);
     const budgetItemsRes = await client.query(
-      `SELECT item_name, description, quantity
+      `SELECT item_name, description, quantity, unit_cost, total_cost
          FROM public.budget_items
         WHERE budget_id = $1
         ORDER BY budget_item_id ASC`,
@@ -765,10 +765,16 @@ async function importBudgetItemsToQuotation({ userId, role, quotationId } = {}) 
     }
 
     for (const bi of budgetItemsRes.rows) {
+      const unitPrice = Number(bi.unit_cost) || 0;
+      const quantity = Number(bi.quantity) || 0;
+      const lineTotal =
+        bi.total_cost !== null && bi.total_cost !== undefined
+          ? Number(bi.total_cost)
+          : Math.round(quantity * unitPrice * 100) / 100;
       await client.query(
         `INSERT INTO public.quotation_items (quotation_id, item_name, description, quantity, unit_price, total_price)
-         VALUES ($1, $2, $3, $4, 0.00, 0.00)`,
-        [parsedId, bi.item_name, bi.description, bi.quantity]
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [parsedId, bi.item_name, bi.description, bi.quantity, unitPrice.toFixed(2), lineTotal.toFixed(2)]
       );
     }
 

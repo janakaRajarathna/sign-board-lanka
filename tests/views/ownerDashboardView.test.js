@@ -216,10 +216,48 @@ describe('Owner Dashboard EJS View Data Binding Tests', () => {
   it('7. should render empty state when pending approvals is empty', async () => {
     const data = createFullOwnerData();
     data.pendingApprovals = [];
+    data.pendingDesignApprovals = [];
+    data.pendingQuotationApprovals = [];
     const html = await renderView(data);
 
     assert.ok(html.includes('No Pending Approvals'));
-    assert.ok(html.includes('All submitted project budgets have been authorized.'));
+    assert.ok(html.includes('All submitted designs, budgets, and quotations have been authorized.'));
+  });
+
+  it('7b. should render real review links for pending designs, budgets, and quotations', async () => {
+    const data = createFullOwnerData();
+    data.pendingDesignApprovals = [
+      {
+        designId: 55,
+        projectId: 1,
+        projectCode: 'PRJ-2026-001',
+        projectName: 'Dialog Sign',
+        customerName: 'Dialog Axiata PLC',
+        versionNumber: 1,
+        originalFilename: 'facade.pdf',
+        createdAt: '2026-11-22T10:00:00Z',
+      },
+    ];
+    data.pendingQuotationApprovals = [
+      {
+        quotationId: 77,
+        projectId: 2,
+        projectCode: 'PRJ-2026-002',
+        projectName: 'Keells Fascia',
+        customerName: 'JayKay Marketing',
+        quotationNumber: 'SBL-QT-0077',
+        versionNumber: 1,
+        totalAmount: 500000,
+        currencyCode: 'LKR',
+        createdAt: '2026-11-23T10:00:00Z',
+      },
+    ];
+    const html = await renderView(data);
+
+    assert.ok(html.includes('href="/designs/55"'));
+    assert.ok(html.includes('href="/budgets/101"'));
+    assert.ok(html.includes('href="/quotations/77"'));
+    assert.ok(!html.includes('onclick="handleOwnerAction('));
   });
 
   it('8. should not render the removed Activity Feed section on owner dashboard', async () => {

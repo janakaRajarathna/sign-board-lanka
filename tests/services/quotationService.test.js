@@ -108,7 +108,7 @@ describe('quotationService', () => {
     assert.ok(!executed.some((q) => q.sql.includes('INSERT INTO public.quotation_items')));
   });
 
-  it('importBudgetItemsToQuotation sets unit_price to 0.00 and records history + audit atomically', async () => {
+  it('importBudgetItemsToQuotation copies unit_cost and total_cost from budget_items and records history + audit atomically', async () => {
     mockClientQuery = async (sql, params) => {
       executed.push({ sql, params });
       if (sql.includes('FROM public.quotations') && sql.includes('FOR UPDATE')) {
@@ -120,10 +120,12 @@ describe('quotationService', () => {
         };
       }
       if (sql.includes('FROM public.budget_items')) {
-        return { rows: [{ item_name: 'Steel Frame', description: 'Heavy', quantity: '2.00' }] };
+        return {
+          rows: [{ item_name: 'Steel Frame', description: 'Heavy', quantity: '2.00', unit_cost: '5000.00', total_cost: '10000.00' }],
+        };
       }
       if (sql.includes('SELECT total_price FROM public.quotation_items')) {
-        return { rows: [{ total_price: '0.00' }] };
+        return { rows: [{ total_price: '10000.00' }] };
       }
       if (sql.includes('INSERT INTO public.finance_audit_history')) return { rows: [{ audit_id: 51 }] };
       return { rows: [] };
@@ -131,9 +133,10 @@ describe('quotationService', () => {
 
     const res = await quotationService.importBudgetItemsToQuotation({ userId: 3, role: 'ACCOUNTS', quotationId: 10 });
     assert.strictEqual(res.importedCount, 1);
-    assert.strictEqual(res.totalAmount, 0);
+    assert.strictEqual(res.totalAmount, 11800);
     const insertItemCall = executed.find((q) => q.sql.includes('INSERT INTO public.quotation_items'));
-    assert.ok(insertItemCall.sql.includes('0.00, 0.00'));
+    assert.strictEqual(insertItemCall.params[4], '5000.00');
+    assert.strictEqual(insertItemCall.params[5], '10000.00');
     assert.ok(executed.some((q) => q.sql.includes('BUDGET_ITEMS_IMPORTED') || q.params?.includes('BUDGET_ITEMS_IMPORTED')));
   });
 
